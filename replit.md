@@ -1,0 +1,89 @@
+# James Discovery Conversation
+
+## Overview
+
+A zero-friction public web chat application designed for UK trades professionals. The app features "James," a calm, trust-first mentor AI that provides clarity through conversation without any sales pressure, account requirements, or sign-up friction. The application is text-only, mobile-first, and prioritizes accessibility and trust-building through minimal, calm UI design.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Routing**: Wouter (lightweight React router)
+- **State Management**: TanStack React Query for server state
+- **Styling**: Tailwind CSS with shadcn/ui components (New York style)
+- **Design System**: Material Design 3 principles emphasizing calm, accessible communication
+- **Build Tool**: Vite with React plugin
+
+The frontend follows a single-page chat interface pattern with message bubbles, typing indicators, and a fixed input area. The UI is intentionally minimal to maintain focus on the conversation.
+
+### Backend Architecture
+- **Runtime**: Node.js with Express
+- **Language**: TypeScript (ESM modules)
+- **API Pattern**: REST endpoints with Server-Sent Events (SSE) for streaming chat responses
+- **Entry Point**: `server/index.ts` registers routes and serves static files
+
+Key routes:
+- `POST /api/chat` - Main chat endpoint that streams AI responses via SSE
+
+### Data Storage
+- **ORM**: Drizzle ORM with PostgreSQL dialect
+- **Schema Location**: `shared/schema.ts` for shared types between client and server
+- **Current State**: In-memory storage for user sessions; database schema defined but conversation state kept in browser memory per product requirements
+
+### AI Integration
+- **Provider**: OpenAI API via Replit AI Integrations
+- **Configuration**: Server-side API key stored in environment variables (`AI_INTEGRATIONS_OPENAI_API_KEY`)
+- **System Prompt**: Custom James mentor personality defined in `server/routes.ts`
+- **Streaming**: Responses streamed to client via SSE for real-time typing effect
+
+### Project Structure
+```
+├── client/           # React frontend
+│   ├── src/
+│   │   ├── components/ui/  # shadcn/ui components
+│   │   ├── pages/          # Route components
+│   │   ├── hooks/          # Custom React hooks
+│   │   └── lib/            # Utilities and query client
+├── server/           # Express backend
+│   ├── routes.ts     # API route definitions
+│   ├── storage.ts    # Data storage abstraction
+│   └── replit_integrations/  # AI helper modules
+├── shared/           # Shared types and schemas
+└── migrations/       # Drizzle database migrations
+```
+
+### Key Design Decisions
+1. **No Authentication**: Product requirement for zero friction - no accounts, sign-in, or email capture
+2. **Text-Only Chat**: No image generation, canvas, web browsing, or tool calling
+3. **Streaming Responses**: SSE used for real-time AI response streaming
+4. **Mobile-First**: Responsive design prioritizing Android mobile browsers
+5. **Canonical Opening**: First assistant message is always the exact trust-building contract text
+
+## External Dependencies
+
+### AI Services
+- **OpenAI API**: Chat completions via Replit AI Integrations proxy
+  - Base URL: `AI_INTEGRATIONS_OPENAI_BASE_URL`
+  - API Key: `AI_INTEGRATIONS_OPENAI_API_KEY`
+
+### Database
+- **PostgreSQL**: Connection via `DATABASE_URL` environment variable
+- **Drizzle Kit**: Database migrations and schema push (`npm run db:push`)
+
+### Key NPM Packages
+- `openai` - OpenAI API client
+- `drizzle-orm` / `drizzle-zod` - Database ORM and schema validation
+- `express` - HTTP server framework
+- `@tanstack/react-query` - Data fetching and caching
+- `wouter` - Client-side routing
+- `tailwindcss` - Utility-first CSS
+- Radix UI primitives - Accessible component foundations
+
+### Environment Variables Required
+- `DATABASE_URL` - PostgreSQL connection string
+- `AI_INTEGRATIONS_OPENAI_API_KEY` - OpenAI API key
+- `AI_INTEGRATIONS_OPENAI_BASE_URL` - OpenAI API base URL

@@ -61,7 +61,7 @@ export async function registerRoutes(
           })),
         ],
         stream: true,
-        max_completion_tokens: 1024,
+        max_completion_tokens: 320,
       });
 
       for await (const chunk of stream) {

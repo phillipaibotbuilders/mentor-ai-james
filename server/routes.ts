@@ -16,8 +16,60 @@ const JAMES_DOCTRINE = readFileSync(
   "utf-8"
 );
 
-// Server-side authoritative state storage keyed by conversationId
-const conversationStates = new Map<string, ConversationStateData>();
+// Server-side authoritative state storage with TTL and LRU eviction
+interface ConversationEntry {
+  stateData: ConversationStateData;
+  lastSeenTs: number;
+}
+
+const conversationStates = new Map<string, ConversationEntry>();
+const TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_CONVERSATIONS = 2000;
+
+function getConversationState(conversationId: string): ConversationStateData | null {
+  const entry = conversationStates.get(conversationId);
+  if (!entry) return null;
+  
+  const now = Date.now();
+  if (now - entry.lastSeenTs > TTL_MS) {
+    conversationStates.delete(conversationId);
+    console.log(`[TTL EXPIRED] conversationId=${conversationId}`);
+    return null;
+  }
+  
+  // Update lastSeenTs on access
+  entry.lastSeenTs = now;
+  return entry.stateData;
+}
+
+function setConversationState(conversationId: string, stateData: ConversationStateData): void {
+  // Evict LRU entries if at capacity (before adding new)
+  if (!conversationStates.has(conversationId) && conversationStates.size >= MAX_CONVERSATIONS) {
+    evictLRU();
+  }
+  
+  conversationStates.set(conversationId, {
+    stateData,
+    lastSeenTs: Date.now(),
+  });
+}
+
+function evictLRU(): void {
+  let oldestId: string | null = null;
+  let oldestTs = Infinity;
+  
+  conversationStates.forEach((entry, id) => {
+    if (entry.lastSeenTs < oldestTs) {
+      oldestTs = entry.lastSeenTs;
+      oldestId = id;
+    }
+  });
+  
+  if (oldestId) {
+    conversationStates.delete(oldestId);
+    console.log(`[LRU EVICTED] conversationId=${oldestId}`);
+  }
+}
 
 const STATE_INSTRUCTIONS: Record<ConversationStateType, string> = {
   OPENING_CONTRACT: `STATE: OPENING_CONTRACT
@@ -265,8 +317,8 @@ export async function registerRoutes(
         return res.status(400).json({ error: "conversationId is required" });
       }
 
-      // Get or initialize server-side authoritative state
-      let stateData: ConversationStateData = conversationStates.get(conversationId) || {
+      // Get or initialize server-side authoritative state (with TTL check)
+      let stateData: ConversationStateData = getConversationState(conversationId) || {
         state: ConversationState.OPENING_CONTRACT,
         assetReviewed: false,
         commercialPatternVisible: false,
@@ -285,8 +337,8 @@ export async function registerRoutes(
         }
       }
 
-      // Persist authoritative state server-side
-      conversationStates.set(conversationId, stateData);
+      // Persist authoritative state server-side (with LRU eviction if needed)
+      setConversationState(conversationId, stateData);
 
       const stateInstruction = STATE_INSTRUCTIONS[stateData.state];
       const systemPrompt = `${JAMES_DOCTRINE}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;

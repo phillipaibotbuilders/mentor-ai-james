@@ -1,0 +1,53 @@
+YES. Fix now. Apply the following changes exactly.
+
+A) ENFORCE NO REGRESSION RULE (HARD)
+- Implement a guard in server/routes.ts so that once state is MENTOR_MODE or SYNTHESIS or EXIT, it cannot transition back to GROUNDING or REALITY_CAPTURE.
+- If a regression is requested by client-provided state, ignore it and keep the server-allowed state.
+- Log any blocked regression attempt with: [STATE GUARD] blocked regression <from> -> <to>
+
+Allowed transitions only:
+OPENING_CONTRACT -> GROUNDING
+GROUNDING -> REALITY_CAPTURE | EXIT
+REALITY_CAPTURE -> AUTHORITY_CHECK | SYNTHESIS | EXIT
+AUTHORITY_CHECK -> MENTOR_MODE
+MENTOR_MODE -> SYNTHESIS
+SYNTHESIS -> EXIT
+EXIT -> EXIT (terminal)
+
+B) FIX ASSET REVIEW RULE (AS SPECIFIED)
+Current issue: you require assetReviewed AND business-fact detection simultaneously.
+Required behaviour:
+- If ANY URL has been seen in the conversation (assetReviewed=true), then after the next model response you must progress toward SYNTHESIS unless the user is explicitly disengaging (EXIT).
+- Implement “commercial pattern visible” as TRUE if any of these are true in conversation so far:
+  1) user mentions money/cash/skint/profit/paid/invoices/chasing/quotes/bookings
+  2) user asks about website/marketing/leads
+  3) user provides any external business/profile URL
+- Once commercialPatternVisible=true AND assetReviewed=true, transition to SYNTHESIS immediately (do NOT continue more questioning in REALITY_CAPTURE).
+- IMPORTANT: assetReviewed must persist once set (sticky flag).
+
+C) NO SILENCE RULE (CODE-LEVEL SAFETY NET)
+Do NOT “delegate to AI”.
+Implement a post-processing check on the model output:
+- If output ends with no question mark AND does not contain a summary cue (e.g. “What I’m seeing is”, “Based on what you’ve shared”, “So far”) THEN append ONE short directional question:
+  “Do you have a website you own and control — yes or no?”
+This is a safety net only; keep it minimal.
+
+D) MINIMUM STATE HARDENING (WITHOUT AUTH)
+- Add a conversationId UUID generated on first page load and stored in localStorage.
+- Send conversationId with each /api/chat request.
+- On the server, maintain an in-memory Map keyed by conversationId holding the authoritative state + sticky flags (assetReviewed, commercialPatternVisible).
+- If client sends conversationState, treat it as advisory only; server state is source of truth.
+- On refresh, client should re-use conversationId and request should continue same server state.
+
+E) OUTPUT REQUIRED AFTER FIX
+Return:
+1) files modified (paths)
+2) where the guards are implemented (line ranges)
+3) example server logs showing:
+   - a blocked regression
+   - assetReviewed causing SYNTHESIS transition
+4) confirm the app still runs and chat works in browser
+
+Do not change doctrine text.
+Do not add new features.
+Implement only A–D and report.

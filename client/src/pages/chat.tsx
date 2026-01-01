@@ -15,6 +15,18 @@ Just to be clear — this is a space for clarity, not fixing or selling.
 We'll go at your pace, and you stay in control.
 If at any point you want to stop, that's fine.`;
 
+function generateConversationId(): string {
+  return crypto.randomUUID();
+}
+
+function getOrCreateConversationId(): string {
+  const stored = localStorage.getItem("jamesConversationId");
+  if (stored) return stored;
+  const newId = generateConversationId();
+  localStorage.setItem("jamesConversationId", newId);
+  return newId;
+}
+
 function TypingIndicator() {
   return (
     <div className="flex justify-start mb-4" aria-label="Assistant is typing">
@@ -54,6 +66,7 @@ function MessageBubble({ message, isOpening }: { message: Message; isOpening?: b
 }
 
 export default function Chat() {
+  const [conversationId] = useState<string>(() => getOrCreateConversationId());
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "opening",
@@ -64,6 +77,7 @@ export default function Chat() {
   const [conversationState, setConversationState] = useState<ConversationStateData>({
     state: ConversationState.OPENING_CONTRACT,
     assetReviewed: false,
+    commercialPatternVisible: false,
     realityCapturedBuckets: [],
   });
   const [input, setInput] = useState("");
@@ -125,6 +139,7 @@ export default function Chat() {
             content: m.content,
           })),
           conversationState,
+          conversationId,
         }),
       });
 

@@ -16,6 +16,9 @@ const JAMES_DOCTRINE = readFileSync(
   "utf-8"
 );
 
+// Server-side authoritative state storage keyed by conversationId
+const conversationStates = new Map<string, ConversationStateData>();
+
 const STATE_INSTRUCTIONS: Record<ConversationStateType, string> = {
   OPENING_CONTRACT: `STATE: OPENING_CONTRACT
 You have just delivered the canonical opening contract. Wait for user's first reply.
@@ -64,6 +67,22 @@ Give ONE respectful closing statement only.
 This is a TERMINAL STATE.`,
 };
 
+// Allowed transitions map for NO REGRESSION RULE
+const ALLOWED_TRANSITIONS: Record<ConversationStateType, ConversationStateType[]> = {
+  OPENING_CONTRACT: [ConversationState.GROUNDING],
+  GROUNDING: [ConversationState.REALITY_CAPTURE, ConversationState.EXIT],
+  REALITY_CAPTURE: [ConversationState.AUTHORITY_CHECK, ConversationState.SYNTHESIS, ConversationState.EXIT],
+  AUTHORITY_CHECK: [ConversationState.MENTOR_MODE],
+  MENTOR_MODE: [ConversationState.SYNTHESIS],
+  SYNTHESIS: [ConversationState.EXIT],
+  EXIT: [ConversationState.EXIT],
+};
+
+function isValidTransition(from: ConversationStateType, to: ConversationStateType): boolean {
+  if (from === to) return true;
+  return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
 function detectUrlInMessage(content: string): boolean {
   const urlPattern = /https?:\/\/[^\s]+|www\.[^\s]+|\w+\.(com|co\.uk|org|net|io|shop|store|online|uk)[^\s]*/i;
   return urlPattern.test(content);
@@ -108,6 +127,14 @@ function detectBusinessFact(content: string): boolean {
   return patterns.some((p) => p.test(content));
 }
 
+function detectCommercialPattern(content: string): boolean {
+  const patterns = [
+    /\b(money|cash|skint|profit|paid|invoices?|chasing|quotes?|bookings?)\b/i,
+    /\b(website|marketing|leads?|online|digital)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
 function detectAcceptance(content: string): boolean {
   const patterns = [
     /\b(yes|yeah|sure|ok|okay|please|send|email|whatsapp)\b/i,
@@ -131,55 +158,95 @@ function detectDecline(content: string): boolean {
 
 function computeNextState(
   currentState: ConversationStateData,
-  userMessage: string
+  userMessage: string,
+  allMessages: Array<{ role: string; content: string }>
 ): ConversationStateData {
   const content = userMessage.toLowerCase();
   let newState = { ...currentState };
 
+  // Check all messages for sticky flags
+  for (const msg of allMessages) {
+    if (detectUrlInMessage(msg.content)) {
+      newState.assetReviewed = true;
+    }
+    if (detectCommercialPattern(msg.content)) {
+      newState.commercialPatternVisible = true;
+    }
+  }
+
+  // Also check current message
   if (detectUrlInMessage(userMessage)) {
     newState.assetReviewed = true;
   }
+  if (detectCommercialPattern(userMessage)) {
+    newState.commercialPatternVisible = true;
+  }
+
+  let proposedState = currentState.state;
 
   switch (currentState.state) {
     case ConversationState.OPENING_CONTRACT:
-      newState.state = ConversationState.GROUNDING;
+      proposedState = ConversationState.GROUNDING;
       break;
 
     case ConversationState.GROUNDING:
       if (detectDisengagement(content)) {
-        newState.state = ConversationState.EXIT;
+        proposedState = ConversationState.EXIT;
       } else if (detectBusinessFact(content)) {
-        newState.state = ConversationState.REALITY_CAPTURE;
+        proposedState = ConversationState.REALITY_CAPTURE;
       }
       break;
 
     case ConversationState.REALITY_CAPTURE:
-      if (detectAuthorityInvitation(content)) {
-        newState.state = ConversationState.AUTHORITY_CHECK;
-      } else if (newState.assetReviewed && detectBusinessFact(content)) {
-        newState.state = ConversationState.SYNTHESIS;
+      // Asset Review Rule: if both flags set, go to SYNTHESIS immediately
+      if (newState.assetReviewed && newState.commercialPatternVisible) {
+        proposedState = ConversationState.SYNTHESIS;
+      } else if (detectAuthorityInvitation(content)) {
+        proposedState = ConversationState.AUTHORITY_CHECK;
+      } else if (detectDisengagement(content)) {
+        proposedState = ConversationState.EXIT;
       }
       break;
 
     case ConversationState.AUTHORITY_CHECK:
-      newState.state = ConversationState.MENTOR_MODE;
+      proposedState = ConversationState.MENTOR_MODE;
       break;
 
     case ConversationState.MENTOR_MODE:
-      newState.state = ConversationState.SYNTHESIS;
+      proposedState = ConversationState.SYNTHESIS;
       break;
 
     case ConversationState.SYNTHESIS:
       if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
-        newState.state = ConversationState.EXIT;
+        proposedState = ConversationState.EXIT;
       }
       break;
 
     case ConversationState.EXIT:
+      proposedState = ConversationState.EXIT;
       break;
   }
 
+  // Apply NO REGRESSION RULE guard
+  if (isValidTransition(currentState.state, proposedState)) {
+    newState.state = proposedState;
+  } else {
+    console.log(`[STATE GUARD] blocked regression ${currentState.state} -> ${proposedState}`);
+    newState.state = currentState.state;
+  }
+
   return newState;
+}
+
+// NO SILENCE RULE: Post-processing safety net
+function ensureNoSilence(response: string): string {
+  const hasQuestion = response.includes("?");
+  const hasSummaryCue = /what i'm seeing is|based on what you've shared|so far|based on what i've seen/i.test(response);
+  
+  if (!hasQuestion && !hasSummaryCue) {
+    return response + "\n\nDo you have a website you own and control — yes or no?";
+  }
+  return response;
 }
 
 export async function registerRoutes(
@@ -188,22 +255,28 @@ export async function registerRoutes(
 ): Promise<Server> {
   app.post("/api/chat", async (req, res) => {
     try {
-      const { messages, conversationState } = req.body;
+      const { messages, conversationState, conversationId } = req.body;
 
       if (!messages || !Array.isArray(messages)) {
         return res.status(400).json({ error: "Messages array is required" });
       }
 
-      let stateData: ConversationStateData = conversationState || {
+      if (!conversationId) {
+        return res.status(400).json({ error: "conversationId is required" });
+      }
+
+      // Get or initialize server-side authoritative state
+      let stateData: ConversationStateData = conversationStates.get(conversationId) || {
         state: ConversationState.OPENING_CONTRACT,
         assetReviewed: false,
+        commercialPatternVisible: false,
         realityCapturedBuckets: [],
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
       if (lastUserMessage) {
         const prevState = stateData.state;
-        stateData = computeNextState(stateData, lastUserMessage.content);
+        stateData = computeNextState(stateData, lastUserMessage.content, messages);
         
         if (prevState !== stateData.state) {
           console.log(`[STATE TRANSITION] ${prevState} → ${stateData.state}`);
@@ -211,6 +284,9 @@ export async function registerRoutes(
           console.log(`[STATE] ${stateData.state} (no change)`);
         }
       }
+
+      // Persist authoritative state server-side
+      conversationStates.set(conversationId, stateData);
 
       const stateInstruction = STATE_INSTRUCTIONS[stateData.state];
       const systemPrompt = `${JAMES_DOCTRINE}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
@@ -230,11 +306,18 @@ export async function registerRoutes(
         max_completion_tokens: 320,
       });
 
+      let content = response.choices[0]?.message?.content || "";
+      
+      // Apply NO SILENCE RULE safety net (except for EXIT state)
+      if (stateData.state !== ConversationState.EXIT) {
+        content = ensureNoSilence(content);
+      }
+
       const delay = 900 + Math.random() * 900;
       await new Promise((resolve) => setTimeout(resolve, delay));
 
       return res.json({
-        content: response.choices[0]?.message?.content,
+        content,
         conversationState: stateData,
       });
     } catch (error: any) {

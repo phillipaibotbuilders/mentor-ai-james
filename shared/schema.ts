@@ -20,6 +20,7 @@ export type ConversationStateType = typeof ConversationState[keyof typeof Conver
 export interface ConversationStateData {
   state: ConversationStateType;
   assetReviewed: boolean;
+  commercialPatternVisible: boolean;
   realityCapturedBuckets: string[];
 }
 

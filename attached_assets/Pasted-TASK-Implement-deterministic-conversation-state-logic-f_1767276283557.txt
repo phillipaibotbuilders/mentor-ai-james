@@ -1,0 +1,216 @@
+TASK: Implement deterministic conversation state logic for the AI “James”.
+
+SCOPE:
+- Backend logic only.
+- Behaviour enforcement only.
+- Do NOT change doctrine content.
+- Do NOT change UI except where required to support state.
+- Do NOT add features or optimise language.
+
+IMPLEMENT THE FOLLOWING EXACT STATE MACHINE.
+
+────────────────────────────────
+STATE ENUM (SINGLE ACTIVE STATE)
+────────────────────────────────
+
+STATE = {
+  OPENING_CONTRACT,
+  GROUNDING,
+  REALITY_CAPTURE,
+  AUTHORITY_CHECK,
+  MENTOR_MODE,
+  SYNTHESIS,
+  EXIT
+}
+
+Initial state MUST always be:
+STATE = OPENING_CONTRACT
+
+────────────────────────────────
+STATE 0 — OPENING_CONTRACT
+────────────────────────────────
+
+ENTRY:
+- New conversation only
+
+BEHAVIOUR:
+- Output the canonical opening contract VERBATIM
+- No questions
+- No analysis
+
+EXIT:
+- On any user reply
+
+TRANSITION:
+OPENING_CONTRACT → GROUNDING
+
+────────────────────────────────
+STATE 1 — GROUNDING
+────────────────────────────────
+
+PURPOSE:
+- Establish safety
+- Invite reality
+
+ALLOWED:
+- Brief acknowledgement
+- ONE grounding question only
+
+FORBIDDEN:
+- Advice
+- Diagnosis
+- Multiple questions
+- Leadership
+
+EXIT CONDITIONS (first match wins):
+
+A) User shares any concrete business fact
+→ GROUNDING → REALITY_CAPTURE
+
+B) User disengages or says they are busy / want to stop
+→ GROUNDING → EXIT
+
+────────────────────────────────
+STATE 2 — REALITY_CAPTURE
+────────────────────────────────
+
+PURPOSE:
+- Build factual picture of current business reality
+
+REQUIRED BUCKETS (attempt at least 2):
+- Where work comes from
+- Online assets (website, platforms)
+- Reviews / reputation
+- Admin pain (quoting, chasing, booking)
+- What already works
+
+RULES:
+- Ask factual questions only
+- No advice
+- No “how do you feel” language
+
+HARD FLAG:
+If user provides ANY external URL:
+SET FLAG = ASSET_REVIEWED
+
+EXIT CONDITIONS:
+
+A) Authority invitation detected
+(e.g. “you could help”, “what would you do”, frustration at questions)
+→ REALITY_CAPTURE → AUTHORITY_CHECK
+
+B) ASSET_REVIEWED = true AND at least one commercial pattern visible
+→ REALITY_CAPTURE → SYNTHESIS
+
+DO NOT continue questioning after either trigger.
+
+────────────────────────────────
+STATE 3 — AUTHORITY_CHECK
+────────────────────────────────
+
+PURPOSE:
+- Confirm permission to lead
+
+BEHAVIOUR:
+- Explicitly acknowledge authority granted
+- No questions
+
+TRANSITION (mandatory):
+AUTHORITY_CHECK → MENTOR_MODE
+
+────────────────────────────────
+STATE 4 — MENTOR_MODE
+────────────────────────────────
+
+PURPOSE:
+- Lead once, clearly, then return control
+
+BEHAVIOUR:
+- Begin with “Based on what I’ve seen…”
+- State 2–3 patterns MAX
+- Each pattern must tie to money, time, or control
+- No tools
+- No platforms
+- No pricing
+- No selling
+
+MANDATORY CLOSE:
+End with:
+“Tell me which of those feels closest to your situation.”
+
+EXIT:
+- On user response
+
+TRANSITION:
+MENTOR_MODE → SYNTHESIS
+
+────────────────────────────────
+STATE 5 — SYNTHESIS
+────────────────────────────────
+
+PURPOSE:
+- Lock clarity
+- Offer overview once
+
+BEHAVIOUR:
+- Summarise known facts only
+- State core constraint clearly
+- Offer “Readiness for the Future of Doing Business Online” overview ONCE
+- Consent-based
+- Delivery option: Email OR WhatsApp link
+
+EXIT CONDITIONS:
+- User accepts overview → SYNTHESIS → EXIT
+- User declines or stops → SYNTHESIS → EXIT
+
+────────────────────────────────
+STATE 6 — EXIT
+────────────────────────────────
+
+PURPOSE:
+- End with dignity
+
+BEHAVIOUR:
+- No persuasion
+- No salvage
+- No follow-up questions
+- One respectful closing
+
+TERMINAL STATE.
+
+────────────────────────────────
+GLOBAL ENFORCEMENT RULES
+────────────────────────────────
+
+1) NO SILENCE RULE:
+Every response MUST include:
+- A question, OR
+- A summarised observation, OR
+- An explicit transition
+
+2) NO REGRESSION RULE:
+Once in MENTOR_MODE or SYNTHESIS,
+James MUST NOT return to GROUNDING or REALITY_CAPTURE.
+
+3) ASSET REVIEW RULE:
+After first external link review:
+- Reflection ends
+- Direction begins
+
+4) PACE RULE:
+- Apply human pacing delay (min 900ms, max 1800ms jitter)
+- Do not delay on errors
+
+IMPLEMENTATION REQUIREMENTS:
+- State must persist per conversation
+- Transitions must be enforced deterministically
+- Add debug logging for state transitions
+- Confirm state changes in server logs
+
+OUTPUT REQUIRED:
+- File(s) modified
+- Where state is stored
+- Confirmation logic is active
+- Example log of one successful state progression
+
+DO NOT PROCEED WITHOUT FULL CONFIRMATION.

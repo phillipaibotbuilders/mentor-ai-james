@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Send } from "lucide-react";
+import { ConversationState, type ConversationStateData } from "@shared/schema";
 
 interface Message {
   id: string;
@@ -60,6 +61,11 @@ export default function Chat() {
       content: CANONICAL_OPENING,
     },
   ]);
+  const [conversationState, setConversationState] = useState<ConversationStateData>({
+    state: ConversationState.OPENING_CONTRACT,
+    assetReviewed: false,
+    realityCapturedBuckets: [],
+  });
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -94,6 +100,10 @@ export default function Chat() {
     const trimmedInput = input.trim();
     if (!trimmedInput || isLoading) return;
 
+    if (conversationState.state === ConversationState.EXIT) {
+      return;
+    }
+
     const userMessage: Message = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -114,6 +124,7 @@ export default function Chat() {
             role: m.role,
             content: m.content,
           })),
+          conversationState,
         }),
       });
 
@@ -121,6 +132,10 @@ export default function Chat() {
 
       if (!response.ok) {
         throw new Error("System error: " + (data.detail || response.statusText));
+      }
+
+      if (data.conversationState) {
+        setConversationState(data.conversationState);
       }
 
       if (data.content) {
@@ -164,6 +179,8 @@ export default function Chat() {
     textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
   };
 
+  const isConversationEnded = conversationState.state === ConversationState.EXIT;
+
   return (
     <main className="flex flex-col min-h-screen bg-background">
       <header className="h-16 flex items-center justify-center px-4 border-b bg-background sticky top-0 z-50">
@@ -196,33 +213,39 @@ export default function Chat() {
       </div>
 
       <div className="sticky bottom-0 px-4 py-4 border-t bg-background shadow-sm">
-        <form 
-          onSubmit={handleSubmit} 
-          className="max-w-3xl mx-auto flex gap-2 items-end"
-        >
-          <Textarea
-            ref={textareaRef}
-            value={input}
-            onChange={handleTextareaChange}
-            onKeyDown={handleKeyDown}
-            placeholder="Type your message..."
-            className="flex-1 rounded-2xl px-4 py-3 resize-none min-h-[48px] max-h-[160px] text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            rows={1}
-            aria-label="Type your message"
-            data-testid="input-message"
-            disabled={isLoading}
-          />
-          <Button
-            type="submit"
-            size="icon"
-            className="rounded-full shrink-0"
-            disabled={!input.trim() || isLoading}
-            aria-label="Send message"
-            data-testid="button-send"
+        {isConversationEnded ? (
+          <div className="max-w-3xl mx-auto text-center text-muted-foreground py-2">
+            This conversation has ended. Refresh to start a new one.
+          </div>
+        ) : (
+          <form 
+            onSubmit={handleSubmit} 
+            className="max-w-3xl mx-auto flex gap-2 items-end"
           >
-            <Send className="w-4 h-4" />
-          </Button>
-        </form>
+            <Textarea
+              ref={textareaRef}
+              value={input}
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Type your message..."
+              className="flex-1 rounded-2xl px-4 py-3 resize-none min-h-[48px] max-h-[160px] text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              rows={1}
+              aria-label="Type your message"
+              data-testid="input-message"
+              disabled={isLoading}
+            />
+            <Button
+              type="submit"
+              size="icon"
+              className="rounded-full shrink-0"
+              disabled={!input.trim() || isLoading}
+              aria-label="Send message"
+              data-testid="button-send"
+            >
+              <Send className="w-4 h-4" />
+            </Button>
+          </form>
+        )}
       </div>
     </main>
   );

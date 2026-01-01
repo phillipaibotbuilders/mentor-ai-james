@@ -3,6 +3,26 @@ import { pgTable, text, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Conversation state enum for James state machine
+export const ConversationState = {
+  OPENING_CONTRACT: "OPENING_CONTRACT",
+  GROUNDING: "GROUNDING",
+  REALITY_CAPTURE: "REALITY_CAPTURE",
+  AUTHORITY_CHECK: "AUTHORITY_CHECK",
+  MENTOR_MODE: "MENTOR_MODE",
+  SYNTHESIS: "SYNTHESIS",
+  EXIT: "EXIT",
+} as const;
+
+export type ConversationStateType = typeof ConversationState[keyof typeof ConversationState];
+
+// Conversation state with flags
+export interface ConversationStateData {
+  state: ConversationStateType;
+  assetReviewed: boolean;
+  realityCapturedBuckets: string[];
+}
+
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),

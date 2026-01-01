@@ -250,11 +250,12 @@ function computeNextState(
       break;
 
     case ConversationState.REALITY_CAPTURE:
-      // Asset Review Rule: if both flags set, go to SYNTHESIS immediately
-      if (newState.assetReviewed && newState.commercialPatternVisible) {
-        proposedState = ConversationState.SYNTHESIS;
-      } else if (detectAuthorityInvitation(content)) {
+      // Authority invitation takes precedence over Asset Review Rule
+      if (detectAuthorityInvitation(content)) {
         proposedState = ConversationState.AUTHORITY_CHECK;
+      } else if (newState.assetReviewed && newState.commercialPatternVisible) {
+        // Asset Review Rule: if both flags set AND no authority invitation, go to SYNTHESIS
+        proposedState = ConversationState.SYNTHESIS;
       } else if (detectDisengagement(content)) {
         proposedState = ConversationState.EXIT;
       }

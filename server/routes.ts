@@ -43,6 +43,10 @@ export async function registerRoutes(
         max_completion_tokens: 320,
       });
 
+      // Pacing delay to avoid instant-response uncanny valley (900-1800ms)
+      const delay = 900 + Math.random() * 900;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+
       return res.json({ content: response.choices[0]?.message?.content });
     } catch (error: any) {
       console.error("Chat error:", error?.message);

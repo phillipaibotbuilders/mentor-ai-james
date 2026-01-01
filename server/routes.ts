@@ -16,6 +16,10 @@ const JAMES_SYSTEM_PROMPT = readFileSync(
   "utf-8"
 );
 
+// DEBUG: Log doctrine info at startup
+console.log("DOCTRINE LENGTH:", JAMES_SYSTEM_PROMPT.length);
+console.log("FIRST 200 CHARS:", JAMES_SYSTEM_PROMPT.slice(0, 200));
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -28,40 +32,46 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Messages array is required" });
       }
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
+      // DEBUG: Log prompt info before calling OpenAI
+      const allMessages = [
+        { role: "system", content: JAMES_SYSTEM_PROMPT },
+        ...messages.map((m: { role: string; content: string }) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      ];
+      const totalChars = allMessages.reduce((sum, m) => sum + m.content.length, 0);
+      console.log("DEBUG: Total prompt chars:", totalChars);
+      console.log("DEBUG: Message count:", allMessages.length);
 
-      const stream = await openai.chat.completions.create({
-        model: "gpt-4.1-mini",
-        messages: [
-          { role: "system", content: JAMES_SYSTEM_PROMPT },
-          ...messages.map((m: { role: string; content: string }) => ({
-            role: m.role as "user" | "assistant",
-            content: m.content,
-          })),
-        ],
-        stream: true,
-        max_completion_tokens: 320,
-      });
-
-      for await (const chunk of stream) {
-        const content = chunk.choices[0]?.delta?.content || "";
-        if (content) {
-          res.write(`data: ${JSON.stringify({ content })}\n\n`);
-        }
+      // DEBUG: Temporarily disable streaming to test non-streaming response
+      try {
+        const response = await openai.chat.completions.create({
+          model: "gpt-4.1-mini",
+          messages: allMessages,
+          stream: false,
+          max_completion_tokens: 320,
+        });
+        
+        console.log("DEBUG: OpenAI response received");
+        console.log("DEBUG: Response content:", response.choices[0]?.message?.content?.slice(0, 100));
+        
+        // Return as JSON for debugging
+        return res.json({ 
+          content: response.choices[0]?.message?.content,
+          debug: { totalChars, messageCount: allMessages.length }
+        });
+      } catch (openaiError: any) {
+        console.error("DEBUG: OpenAI error object:", JSON.stringify(openaiError, null, 2));
+        console.error("DEBUG: OpenAI error message:", openaiError?.message);
+        console.error("DEBUG: OpenAI error status:", openaiError?.status);
+        console.error("DEBUG: OpenAI error code:", openaiError?.code);
+        throw openaiError;
       }
-
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-      res.end();
-    } catch (error) {
-      console.error("Chat error:", error);
-      if (res.headersSent) {
-        res.write(`data: ${JSON.stringify({ error: "Something went wrong" })}\n\n`);
-        res.end();
-      } else {
-        res.status(500).json({ error: "Failed to process chat request" });
-      }
+    } catch (error: any) {
+      console.error("Chat error full object:", JSON.stringify(error, null, 2));
+      console.error("Chat error message:", error?.message);
+      res.status(500).json({ error: "Failed to process chat request", details: error?.message });
     }
   });
 

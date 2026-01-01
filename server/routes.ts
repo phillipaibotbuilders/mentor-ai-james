@@ -46,7 +46,7 @@ export async function registerRoutes(
       return res.json({ content: response.choices[0]?.message?.content });
     } catch (error: any) {
       console.error("Chat error:", error?.message);
-      res.status(500).json({ error: "Failed to process chat request", details: error?.message });
+      res.status(500).json({ error: "CHAT_FAILED", detail: String(error?.message || error) });
     }
   });
 

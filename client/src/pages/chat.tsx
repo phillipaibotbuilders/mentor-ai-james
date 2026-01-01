@@ -120,7 +120,7 @@ export default function Chat() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.details || data.error || "Failed to get response");
+        throw new Error("System error: " + (data.detail || response.statusText));
       }
 
       if (data.content) {
@@ -136,13 +136,12 @@ export default function Chat() {
       setIsLoading(false);
     } catch (error: any) {
       console.error("Error:", error);
-      const errorMessage = error?.message || "Something went wrong";
       setMessages((prev) => [
         ...prev,
         {
           id: `error-${Date.now()}`,
           role: "assistant",
-          content: `I apologise, something went wrong: ${errorMessage}`,
+          content: error?.message || "System error: Something went wrong",
         },
       ]);
       setIsLoading(false);

@@ -37,8 +37,12 @@ Key routes:
 ### AI Integration
 - **Provider**: OpenAI API via Replit AI Integrations
 - **Configuration**: Server-side API key stored in environment variables (`AI_INTEGRATIONS_OPENAI_API_KEY`)
-- **System Prompt**: Custom James mentor personality defined in `server/routes.ts`
-- **Streaming**: Responses streamed to client via SSE for real-time typing effect
+- **System Prompt**: Master James Doctrine loaded from `james_doctrine.txt` + state-specific instructions
+- **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
+- **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
+  - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT
+  - State persisted in frontend, sent with each request
+  - Transitions detected via pattern matching on user messages (business facts, authority invitation, URLs, disengagement)
 
 ### Project Structure
 ```

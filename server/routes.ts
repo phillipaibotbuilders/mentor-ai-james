@@ -112,6 +112,15 @@ BEHAVIOUR:
 - Consent-based (Email OR WhatsApp delivery option)
 Keep it brief and respectful.`,
 
+  POST_OVERVIEW_QA: `STATE: POST_OVERVIEW_QA
+PURPOSE: Continue conversation after overview delivery.
+BEHAVIOUR:
+- Ask ONE follow-up question to go deeper
+- Offer to explore: payments, marketing, or time-saving admin
+- Stay interactive and helpful
+- Do NOT end the conversation
+Example: "Would you like to go one step deeper on payments, marketing, or time-saving admin?"`,
+
   EXIT: `STATE: EXIT
 PURPOSE: End with dignity.
 BEHAVIOUR: No persuasion. No salvage. No follow-up questions.
@@ -121,13 +130,15 @@ This is a TERMINAL STATE.`,
 
 // SYNTHESIS sub-mode instructions (not state transitions, just prompt variants)
 const SYNTHESIS_OFFER_INSTRUCTION = `STATE: SYNTHESIS (OFFER MODE)
-PURPOSE: Offer the free overview once.
+PURPOSE: Explain and offer the free overview once. Ask explicit permission.
 OUTPUT EXACTLY (no deviation):
-"I can put together a free 'Readiness for the Future of Doing Business Online' overview based on what we've covered. It's yours to keep — no follow-up, no sales.
+"Based on our conversation, I can create a free 7-section 'Readiness for the Future of Doing Business Online' overview for you. It covers what's working, current constraints, patterns I've noticed, and practical next steps — all based on what you've shared.
 
-Would you like that? And if so, do you want it here in chat now, or formatted for email or WhatsApp?"
+It's yours to keep. No follow-up, no sales pitch.
 
-Do NOT add anything else. Wait for user response.`;
+Would you like me to generate the overview? Just say 'yes, generate the overview' if you want it."
+
+Do NOT add anything else. Wait for user response with EXPLICIT overview consent.`;
 
 const SYNTHESIS_GENERATE_INSTRUCTION = `STATE: SYNTHESIS (GENERATE MODE)
 PURPOSE: Generate the full 7-section overview NOW. User has accepted.
@@ -165,19 +176,38 @@ OUTPUT THIS EXACT STRUCTURE NOW:
 ---
 
 Ground ALL content in the conversation history. No generic advice. UK English only.
-DO NOT ASK ANY QUESTIONS. OUTPUT THE OVERVIEW IMMEDIATELY.`;
+DO NOT ASK ANY QUESTIONS. OUTPUT THE OVERVIEW IMMEDIATELY.
 
-// Helper to detect overview acceptance - requires explicit consent
-// Must include consent word (yes/ok/want/send/generate/do), not just delivery preference
+AFTER the overview, add this follow-up:
+"Would you like to go one step deeper on payments, marketing, or time-saving admin?"`;
+
+const POST_OVERVIEW_QA_INSTRUCTION = `STATE: POST_OVERVIEW_QA
+PURPOSE: Continue helpful conversation after overview.
+BEHAVIOUR:
+- Answer user questions about the overview
+- Offer to explore specific areas deeper (payments, marketing, admin)
+- Stay interactive and supportive
+- Only exit if user explicitly disengages (bye/done/stop)
+Keep responses helpful and concise.`;
+
+// Helper to detect overview acceptance - requires EXPLICIT overview/report intent
+// Generic "yes" is NOT enough - must reference overview/report
 function detectOverviewAcceptance(content: string): boolean {
-  const consentWords = /\b(yes|yeah|yep|yea|aye|sure|ok|okay|go ahead|go on|do it|want|generate|send it|let's do)\b/i;
-  return consentWords.test(content);
+  const overviewKeywords = /\b(overview|report|readiness|generate|create it|do it|send it|put it together)\b/i;
+  const consentWords = /\b(yes|yeah|yep|yea|aye|sure|ok|okay|go ahead|go on|want|please)\b/i;
+  
+  // Must have both: consent AND overview reference, OR explicit generate/create/send action
+  const hasOverviewKeyword = overviewKeywords.test(content);
+  const hasConsent = consentWords.test(content);
+  const explicitAction = /\b(generate the overview|create the overview|send the overview|yes.*overview|overview.*yes|do the readiness|create the report)\b/i.test(content);
+  
+  return explicitAction || (hasConsent && hasOverviewKeyword);
 }
 
-// Helper to detect overview decline - requires explicit refusal
+// Helper to detect overview decline - requires explicit refusal referencing overview
 function detectOverviewDecline(content: string): boolean {
-  const declineWords = /\b(no|nope|nah|not now|not yet|later|pass|skip|decline)\b/i;
-  return declineWords.test(content);
+  const explicitDecline = /\b(no overview|skip the overview|don't generate|not now|not yet|later|pass|skip it|decline|no thanks|no thank you)\b/i;
+  return explicitDecline.test(content);
 }
 
 // Allowed transitions map for NO REGRESSION RULE
@@ -187,7 +217,8 @@ const ALLOWED_TRANSITIONS: Record<ConversationStateType, ConversationStateType[]
   REALITY_CAPTURE: [ConversationState.AUTHORITY_CHECK, ConversationState.SYNTHESIS, ConversationState.EXIT],
   AUTHORITY_CHECK: [ConversationState.MENTOR_MODE],
   MENTOR_MODE: [ConversationState.SYNTHESIS],
-  SYNTHESIS: [ConversationState.EXIT],
+  SYNTHESIS: [ConversationState.POST_OVERVIEW_QA, ConversationState.EXIT],
+  POST_OVERVIEW_QA: [ConversationState.POST_OVERVIEW_QA, ConversationState.EXIT],
   EXIT: [ConversationState.EXIT],
 };
 
@@ -322,15 +353,18 @@ function computeNextState(
       break;
 
     case ConversationState.SYNTHESIS:
-      // GUARD: Only check for acceptance/decline AFTER offer has been made
-      // This prevents premature EXIT on the turn that first enters SYNTHESIS
-      if (currentState.overviewOffered) {
-        // Canonical: acceptance, decline, or disengagement → EXIT
-        if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
-          proposedState = ConversationState.EXIT;
-        }
+      // State transitions handled in handler via awaitingOverviewConsent gating
+      // Do NOT transition here - handler controls the flow
+      if (detectDisengagement(content)) {
+        proposedState = ConversationState.EXIT;
       }
-      // If overviewOffered is false, state remains SYNTHESIS (offer will be made by handler)
+      break;
+
+    case ConversationState.POST_OVERVIEW_QA:
+      // Only exit on explicit disengagement
+      if (detectDisengagement(content)) {
+        proposedState = ConversationState.EXIT;
+      }
       break;
 
     case ConversationState.EXIT:
@@ -385,6 +419,7 @@ export async function registerRoutes(
         overviewOffered: false,
         overviewAccepted: false,
         openingDelivered: false,
+        awaitingOverviewConsent: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -420,28 +455,47 @@ export async function registerRoutes(
       let stateInstruction = STATE_INSTRUCTIONS[stateData.state];
       let maxTokens = 320;
 
-      // SYNTHESIS subflow: handle overview offer/accept/decline AFTER computeNextState
+      // SYNTHESIS subflow: consent-gated overview handling
       const userContent = lastUserMessage?.content?.toLowerCase() || "";
       
       if (stateData.state === ConversationState.SYNTHESIS && !stateData.overviewOffered) {
-        // First time in SYNTHESIS: offer the overview
+        // First time in SYNTHESIS: offer the overview and set consent gate
         stateInstruction = SYNTHESIS_OFFER_INSTRUCTION;
         stateData.overviewOffered = true;
-        console.log(`[SYNTHESIS] Overview offered`);
-      } else if (stateData.state === ConversationState.EXIT && stateData.overviewOffered && !stateData.overviewAccepted) {
-        // computeNextState transitioned SYNTHESIS → EXIT, now check if acceptance or decline
+        stateData.awaitingOverviewConsent = true;
+        console.log(`[SYNTHESIS] Overview offered, awaitingOverviewConsent=true`);
+      } else if (stateData.state === ConversationState.SYNTHESIS && stateData.awaitingOverviewConsent) {
+        // Consent gate is active - check for explicit overview acceptance or decline
         if (detectOverviewAcceptance(userContent)) {
-          // User accepted: generate the full overview
+          // User explicitly accepted with overview keyword
           stateInstruction = SYNTHESIS_GENERATE_INSTRUCTION;
           stateData.overviewAccepted = true;
-          maxTokens = 900; // Sufficient for 7-section overview
-          console.log(`[SYNTHESIS] Overview accepted, generating...`);
+          stateData.awaitingOverviewConsent = false;
+          stateData.state = ConversationState.POST_OVERVIEW_QA;
+          maxTokens = 1200; // Sufficient for 7-section overview + follow-up
+          console.log(`[SYNTHESIS] Explicit overview consent detected, generating → POST_OVERVIEW_QA`);
         } else if (detectOverviewDecline(userContent)) {
-          // User declined: dignified close
+          // User explicitly declined
+          stateData.awaitingOverviewConsent = false;
+          stateData.state = ConversationState.EXIT;
           stateInstruction = STATE_INSTRUCTIONS[ConversationState.EXIT];
-          console.log(`[SYNTHESIS] Overview declined`);
+          console.log(`[SYNTHESIS] Overview declined → EXIT`);
+        } else {
+          // Generic response (e.g. "yes" about card payments) - NOT overview consent
+          // Stay in SYNTHESIS, continue conversation
+          stateInstruction = `STATE: SYNTHESIS (AWAITING CONSENT)
+PURPOSE: Continue conversation naturally. User hasn't given explicit overview consent.
+BEHAVIOUR:
+- Respond to what user said naturally
+- Do NOT generate the overview yet
+- Gently remind them the offer stands: "The overview offer is still there if you want it."
+Keep it brief and conversational.`;
+          console.log(`[SYNTHESIS] Generic response, not overview consent, staying in SYNTHESIS`);
         }
-        // State remains EXIT as set by computeNextState
+      } else if (stateData.state === ConversationState.POST_OVERVIEW_QA) {
+        // Post-overview Q&A mode
+        stateInstruction = POST_OVERVIEW_QA_INSTRUCTION;
+        console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
       // Persist authoritative state server-side (with LRU eviction if needed)

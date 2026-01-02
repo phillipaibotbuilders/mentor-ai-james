@@ -11,6 +11,7 @@ export const ConversationState = {
   AUTHORITY_CHECK: "AUTHORITY_CHECK",
   MENTOR_MODE: "MENTOR_MODE",
   SYNTHESIS: "SYNTHESIS",
+  POST_OVERVIEW_QA: "POST_OVERVIEW_QA",
   EXIT: "EXIT",
 } as const;
 
@@ -25,6 +26,7 @@ export interface ConversationStateData {
   overviewOffered: boolean;
   overviewAccepted: boolean;
   openingDelivered: boolean; // Sticky flag: opening contract sent only once
+  awaitingOverviewConsent: boolean; // Consent gating: true after overview offer, false after accept/decline
 }
 
 export const users = pgTable("users", {

@@ -1,0 +1,61 @@
+CRITICAL UX BUGS: Overview triggers without consent + chat hard-closes.
+
+Observed: User said “I would be interested yes” (about card payments) and James immediately generated the “Readiness Overview”, then UI hard-closed (“conversation ended”). This is unacceptable.
+
+FIX REQUIREMENTS (DO ALL):
+
+A) CONSENT GATING (HARD)
+Implement a strict gating flag:
+- conversationState.awaitingOverviewConsent: boolean (server-authoritative, sticky until resolved)
+
+Rules:
+1) awaitingOverviewConsent is set TRUE only when James sends the explicit overview OFFER message.
+2) Overview generation may ONLY happen if awaitingOverviewConsent === true AND the user reply contains explicit overview intent.
+3) Generic “yes/ok/sure” must NOT trigger overview generation unless it references the overview/report.
+
+Accepted consent patterns MUST include an overview keyword:
+- “generate the overview”
+- “yes, the overview”
+- “send me the overview”
+- “create the report”
+- “yes, do the readiness overview”
+Delivery preference (email/whatsapp) is NOT consent by itself unless it includes overview/report intent.
+
+Decline patterns must be explicit:
+- “no overview”
+- “not now”
+- “skip the overview”
+- “don’t generate it”
+
+After generating OR declining:
+- set awaitingOverviewConsent = false.
+
+B) INTRO + PERMISSION BEFORE OVERVIEW (MANDATORY)
+When offering the overview, James must state what it is and why it helps in 1–2 lines, then ask permission.
+Example:
+“I can produce a free 7-section ‘Readiness for the Future of Doing Business Online’ overview based on what you’ve told me. Want that?”
+
+C) REMOVE HARD CLOSE (MANDATORY)
+Do NOT disable input or force refresh after EXIT.
+Change client behaviour:
+- Remove “This conversation has ended. Refresh…” lockout.
+- Allow continued messages after overview.
+
+D) POST-OVERVIEW Q&A MODE (REQUIRED)
+After overview generation, do NOT end abruptly.
+Instead, James must ask ONE follow-up question and remain interactive:
+- “Do you want to go one step deeper on payments, marketing, or time-saving admin?”
+State handling:
+- Add a new state POST_OVERVIEW_QA (or reuse MENTOR_MODE) and DO NOT switch to EXIT automatically after overview.
+- EXIT is allowed only if user explicitly disengages (“bye/stop/done”) or explicitly asks to end.
+
+E) OUTPUT REQUIRED
+- Files modified (paths)
+- Code snippets for:
+  1) awaitingOverviewConsent gating
+  2) updated acceptance detection
+  3) client removal of hard-close
+- Proof logs for one run showing:
+  Offer → (user says “yes” about card payments) → NO overview
+  Offer → (user says “yes generate the overview”) → Overview generated
+  After overview → follow-up question asked → chat continues

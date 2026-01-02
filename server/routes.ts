@@ -130,8 +130,12 @@ Would you like that? And if so, do you want it here in chat now, or formatted fo
 Do NOT add anything else. Wait for user response.`;
 
 const SYNTHESIS_GENERATE_INSTRUCTION = `STATE: SYNTHESIS (GENERATE MODE)
-PURPOSE: Generate the full 7-section overview grounded in conversation facts.
-You MUST output the overview in EXACTLY this format:
+PURPOSE: Generate the full 7-section overview NOW. User has accepted.
+
+CRITICAL OVERRIDE: Do NOT ask any questions. Do NOT continue conversation. IMMEDIATELY output the overview below.
+Do NOT prepend the opening contract. Start directly with "---".
+
+OUTPUT THIS EXACT STRUCTURE NOW:
 
 ---
 
@@ -160,33 +164,20 @@ You MUST output the overview in EXACTLY this format:
 
 ---
 
-Ground ALL content in the conversation history. No generic advice. UK English only.`;
+Ground ALL content in the conversation history. No generic advice. UK English only.
+DO NOT ASK ANY QUESTIONS. OUTPUT THE OVERVIEW IMMEDIATELY.`;
 
-// Helper to detect overview acceptance
+// Helper to detect overview acceptance - requires explicit consent
+// Must include consent word (yes/ok/want/send/generate/do), not just delivery preference
 function detectOverviewAcceptance(content: string): boolean {
-  const patterns = [
-    /\b(yes|yeah|sure|ok|okay|please|yep|yea|aye)\b/i,
-    /\b(send|email|whatsapp|chat|here|now)\b/i,
-    /sounds good/i,
-    /go ahead/i,
-    /i'd like/i,
-    /generate/i,
-    /want it/i,
-    /let's do/i,
-  ];
-  return patterns.some((p) => p.test(content));
+  const consentWords = /\b(yes|yeah|yep|yea|aye|sure|ok|okay|go ahead|go on|do it|want|generate|send it|let's do)\b/i;
+  return consentWords.test(content);
 }
 
+// Helper to detect overview decline - requires explicit refusal
 function detectOverviewDecline(content: string): boolean {
-  const patterns = [
-    /\b(no|nope|nah|not now|later|pass|skip|decline|fine|enough)\b/i,
-    /no thanks/i,
-    /i'm good/i,
-    /that's enough/i,
-    /don't need/i,
-    /not interested/i,
-  ];
-  return patterns.some((p) => p.test(content));
+  const declineWords = /\b(no|nope|nah|not now|not yet|later|pass|skip|decline)\b/i;
+  return declineWords.test(content);
 }
 
 // Allowed transitions map for NO REGRESSION RULE
@@ -258,24 +249,15 @@ function detectCommercialPattern(content: string): boolean {
 }
 
 function detectAcceptance(content: string): boolean {
-  const patterns = [
-    /\b(yes|yeah|sure|ok|okay|please|send|email|whatsapp)\b/i,
-    /sounds good/i,
-    /go ahead/i,
-    /i'd like/i,
-    /interested/i,
-  ];
-  return patterns.some((p) => p.test(content));
+  // Requires explicit consent word - aligned with detectOverviewAcceptance
+  const consentWords = /\b(yes|yeah|yep|yea|aye|sure|ok|okay|go ahead|go on|do it|want|generate|send it|let's do)\b/i;
+  return consentWords.test(content);
 }
 
 function detectDecline(content: string): boolean {
-  const patterns = [
-    /\b(no|nope|nah|not now|later|pass|skip|decline)\b/i,
-    /no thanks/i,
-    /not interested/i,
-    /maybe later/i,
-  ];
-  return patterns.some((p) => p.test(content));
+  // Requires explicit decline word - aligned with detectOverviewDecline
+  const declineWords = /\b(no|nope|nah|not now|not yet|later|pass|skip|decline)\b/i;
+  return declineWords.test(content);
 }
 
 function computeNextState(
@@ -340,9 +322,8 @@ function computeNextState(
       break;
 
     case ConversationState.SYNTHESIS:
-      // SYNTHESIS transitions are handled in chat handler (overview flow)
-      // Only allow disengagement to exit here
-      if (detectDisengagement(content)) {
+      // Canonical: acceptance, decline, or disengagement → EXIT
+      if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
         proposedState = ConversationState.EXIT;
       }
       break;
@@ -416,30 +397,28 @@ export async function registerRoutes(
       let stateInstruction = STATE_INSTRUCTIONS[stateData.state];
       let maxTokens = 320;
 
-      if (stateData.state === ConversationState.SYNTHESIS) {
-        const userContent = lastUserMessage?.content?.toLowerCase() || "";
-
-        if (!stateData.overviewOffered) {
-          // First time in SYNTHESIS: offer the overview
-          stateInstruction = SYNTHESIS_OFFER_INSTRUCTION;
-          stateData.overviewOffered = true;
-          console.log(`[SYNTHESIS] Overview offered`);
-        } else if (detectOverviewAcceptance(userContent)) {
-          // User accepted: generate the full overview and transition to EXIT
+      // SYNTHESIS subflow: handle overview offer/accept/decline AFTER computeNextState
+      const userContent = lastUserMessage?.content?.toLowerCase() || "";
+      
+      if (stateData.state === ConversationState.SYNTHESIS && !stateData.overviewOffered) {
+        // First time in SYNTHESIS: offer the overview
+        stateInstruction = SYNTHESIS_OFFER_INSTRUCTION;
+        stateData.overviewOffered = true;
+        console.log(`[SYNTHESIS] Overview offered`);
+      } else if (stateData.state === ConversationState.EXIT && stateData.overviewOffered && !stateData.overviewAccepted) {
+        // computeNextState transitioned SYNTHESIS → EXIT, now check if acceptance or decline
+        if (detectOverviewAcceptance(userContent)) {
+          // User accepted: generate the full overview
           stateInstruction = SYNTHESIS_GENERATE_INSTRUCTION;
           stateData.overviewAccepted = true;
-          stateData.state = ConversationState.EXIT;
-          maxTokens = 1200; // Larger token limit for 7-section overview
+          maxTokens = 900; // Sufficient for 7-section overview
           console.log(`[SYNTHESIS] Overview accepted, generating...`);
-          console.log(`[STATE TRANSITION] SYNTHESIS → EXIT`);
         } else if (detectOverviewDecline(userContent)) {
-          // User declined: dignified close and transition to EXIT
+          // User declined: dignified close
           stateInstruction = STATE_INSTRUCTIONS[ConversationState.EXIT];
-          stateData.state = ConversationState.EXIT;
           console.log(`[SYNTHESIS] Overview declined`);
-          console.log(`[STATE TRANSITION] SYNTHESIS → EXIT`);
         }
-        // else: user said something ambiguous, stay in SYNTHESIS with overviewOffered=true
+        // State remains EXIT as set by computeNextState
       }
 
       // Persist authoritative state server-side (with LRU eviction if needed)

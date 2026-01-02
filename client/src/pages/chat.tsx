@@ -79,6 +79,8 @@ export default function Chat() {
     assetReviewed: false,
     commercialPatternVisible: false,
     realityCapturedBuckets: [],
+    overviewOffered: false,
+    overviewAccepted: false,
   });
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);

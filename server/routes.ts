@@ -119,6 +119,76 @@ Give ONE respectful closing statement only.
 This is a TERMINAL STATE.`,
 };
 
+// SYNTHESIS sub-mode instructions (not state transitions, just prompt variants)
+const SYNTHESIS_OFFER_INSTRUCTION = `STATE: SYNTHESIS (OFFER MODE)
+PURPOSE: Offer the free overview once.
+OUTPUT EXACTLY (no deviation):
+"I can put together a free 'Readiness for the Future of Doing Business Online' overview based on what we've covered. It's yours to keep — no follow-up, no sales.
+
+Would you like that? And if so, do you want it here in chat now, or formatted for email or WhatsApp?"
+
+Do NOT add anything else. Wait for user response.`;
+
+const SYNTHESIS_GENERATE_INSTRUCTION = `STATE: SYNTHESIS (GENERATE MODE)
+PURPOSE: Generate the full 7-section overview grounded in conversation facts.
+You MUST output the overview in EXACTLY this format:
+
+---
+
+## READINESS FOR THE FUTURE OF DOING BUSINESS ONLINE
+
+### SECTION 1 — CONTEXT SNAPSHOT
+(3–5 bullet points of facts only — trade, location, years in business, team size, current platforms. No interpretation.)
+
+### SECTION 2 — WHAT'S WORKING
+(Minimum 2 positives. No "but", no hedging. State what is genuinely working based on what user shared.)
+
+### SECTION 3 — CURRENT CONSTRAINTS
+(Each constraint tied to time, money, or control. Be direct. Based on user's stated pain points.)
+
+### SECTION 4 — THE CORE PATTERN
+(1 paragraph identifying the primary pattern. Optional second pattern only if clearly evident. Tie to business impact.)
+
+### SECTION 5 — READINESS ASSESSMENT
+(Assess across: visibility, conversion, follow-up, control, scalability. Qualitative only — no scores or percentages.)
+
+### SECTION 6 — PRACTICAL NEXT STEPS
+(Maximum 3 options ordered from least to most involvement. No platform names. No pricing. No selling.)
+
+### SECTION 7 — CLOSE
+(End with dignity and control. Example: "This is yours. Use it however serves you best.")
+
+---
+
+Ground ALL content in the conversation history. No generic advice. UK English only.`;
+
+// Helper to detect overview acceptance
+function detectOverviewAcceptance(content: string): boolean {
+  const patterns = [
+    /\b(yes|yeah|sure|ok|okay|please|yep|yea|aye)\b/i,
+    /\b(send|email|whatsapp|chat|here|now)\b/i,
+    /sounds good/i,
+    /go ahead/i,
+    /i'd like/i,
+    /generate/i,
+    /want it/i,
+    /let's do/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function detectOverviewDecline(content: string): boolean {
+  const patterns = [
+    /\b(no|nope|nah|not now|later|pass|skip|decline|fine|enough)\b/i,
+    /no thanks/i,
+    /i'm good/i,
+    /that's enough/i,
+    /don't need/i,
+    /not interested/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
 // Allowed transitions map for NO REGRESSION RULE
 const ALLOWED_TRANSITIONS: Record<ConversationStateType, ConversationStateType[]> = {
   OPENING_CONTRACT: [ConversationState.GROUNDING],
@@ -270,7 +340,9 @@ function computeNextState(
       break;
 
     case ConversationState.SYNTHESIS:
-      if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
+      // SYNTHESIS transitions are handled in chat handler (overview flow)
+      // Only allow disengagement to exit here
+      if (detectDisengagement(content)) {
         proposedState = ConversationState.EXIT;
       }
       break;
@@ -324,6 +396,8 @@ export async function registerRoutes(
         assetReviewed: false,
         commercialPatternVisible: false,
         realityCapturedBuckets: [],
+        overviewOffered: false,
+        overviewAccepted: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -338,10 +412,39 @@ export async function registerRoutes(
         }
       }
 
+      // SYNTHESIS overview flow handling
+      let stateInstruction = STATE_INSTRUCTIONS[stateData.state];
+      let maxTokens = 320;
+
+      if (stateData.state === ConversationState.SYNTHESIS) {
+        const userContent = lastUserMessage?.content?.toLowerCase() || "";
+
+        if (!stateData.overviewOffered) {
+          // First time in SYNTHESIS: offer the overview
+          stateInstruction = SYNTHESIS_OFFER_INSTRUCTION;
+          stateData.overviewOffered = true;
+          console.log(`[SYNTHESIS] Overview offered`);
+        } else if (detectOverviewAcceptance(userContent)) {
+          // User accepted: generate the full overview and transition to EXIT
+          stateInstruction = SYNTHESIS_GENERATE_INSTRUCTION;
+          stateData.overviewAccepted = true;
+          stateData.state = ConversationState.EXIT;
+          maxTokens = 1200; // Larger token limit for 7-section overview
+          console.log(`[SYNTHESIS] Overview accepted, generating...`);
+          console.log(`[STATE TRANSITION] SYNTHESIS → EXIT`);
+        } else if (detectOverviewDecline(userContent)) {
+          // User declined: dignified close and transition to EXIT
+          stateInstruction = STATE_INSTRUCTIONS[ConversationState.EXIT];
+          stateData.state = ConversationState.EXIT;
+          console.log(`[SYNTHESIS] Overview declined`);
+          console.log(`[STATE TRANSITION] SYNTHESIS → EXIT`);
+        }
+        // else: user said something ambiguous, stay in SYNTHESIS with overviewOffered=true
+      }
+
       // Persist authoritative state server-side (with LRU eviction if needed)
       setConversationState(conversationId, stateData);
 
-      const stateInstruction = STATE_INSTRUCTIONS[stateData.state];
       const systemPrompt = `${JAMES_DOCTRINE}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -356,13 +459,13 @@ export async function registerRoutes(
         model: "gpt-4.1-mini",
         messages: allMessages,
         stream: false,
-        max_completion_tokens: 320,
+        max_completion_tokens: maxTokens,
       });
 
       let content = response.choices[0]?.message?.content || "";
       
-      // Apply NO SILENCE RULE safety net (except for EXIT state)
-      if (stateData.state !== ConversationState.EXIT) {
+      // Apply NO SILENCE RULE safety net (except for EXIT state and overview generation)
+      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted) {
         content = ensureNoSilence(content);
       }
 

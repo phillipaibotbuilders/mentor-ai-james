@@ -1,0 +1,45 @@
+TASK: Implement Overview offer + generation at SYNTHESIS in Replit James.
+
+CONSTRAINTS:
+- Do NOT change state machine logic or transitions.
+- Do NOT change doctrine file content (james_doctrine.txt).
+- Do NOT add new UI features.
+- Implement only Overview offer + Overview generation behaviour at SYNTHESIS.
+
+REQUIREMENT:
+When conversationState.state === "SYNTHESIS":
+1) James must offer the free overview ONCE, consent-based, with delivery preference:
+   - “I can produce a free ‘Readiness for the Future of Doing Business Online’ overview based on what we’ve covered. Want it?”
+   - If yes: “Do you want it here in chat now, or should I format it for sending (email/WhatsApp)?”
+2) If user accepts, James must output the Overview following EXACT 7-section schema below.
+3) After output, transition state to EXIT.
+
+OVERVIEW OUTPUT SCHEMA (MUST MATCH):
+SECTION 1 — CONTEXT SNAPSHOT (facts only, 3–5 bullets, no interpretation)
+SECTION 2 — WHAT’S WORKING (min 2 positives, no “but”, no hedging)
+SECTION 3 — CURRENT CONSTRAINTS (tie each to time/money/control; direct)
+SECTION 4 — THE CORE PATTERN (1 primary pattern; optional 2nd only if clear; 1 paragraph)
+SECTION 5 — READINESS ASSESSMENT (visibility/conversion/follow-up/control/scalability; qualitative only; no scores)
+SECTION 6 — PRACTICAL NEXT STEPS (max 3 options; least→most involvement; no platforms named; no pricing)
+SECTION 7 — CLOSE (dignity + control; no CTA)
+
+IMPLEMENTATION APPROACH (REQUIRED):
+- Add a server-side “overviewMode” flag in conversationState to ensure the offer happens once.
+  Example: conversationState.overviewOffered: boolean, conversationState.overviewAccepted: boolean
+- If state === SYNTHESIS and !overviewOffered:
+  - Return a short OFFER message (not the full overview), set overviewOffered=true, keep state SYNTHESIS.
+- If state === SYNTHESIS and overviewOffered===true and user accepts (yes / sure / ok / email / whatsapp / send it / generate it):
+  - Generate the full Overview (7 sections) and set state to EXIT in the response.
+- If user declines:
+  - Short dignified close and set EXIT.
+
+IMPORTANT:
+- The overview content must be grounded in the accumulated conversation messages (facts user gave + links shared).
+- No selling language. No pricing. No platform names (except explicitly naming the user’s own platforms like Checkatrade/Facebook if referenced).
+- Keep it readable and UK English.
+
+OUTPUT REQUIRED:
+- Files modified (paths)
+- Brief summary of changes
+- Example of a SYNTHESIS flow:
+  - offer → accept → generated overview → EXIT

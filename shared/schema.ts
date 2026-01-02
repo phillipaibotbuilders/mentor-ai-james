@@ -22,6 +22,8 @@ export interface ConversationStateData {
   assetReviewed: boolean;
   commercialPatternVisible: boolean;
   realityCapturedBuckets: string[];
+  overviewOffered: boolean;
+  overviewAccepted: boolean;
 }
 
 export const users = pgTable("users", {

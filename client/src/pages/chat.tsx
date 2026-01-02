@@ -81,7 +81,7 @@ export default function Chat() {
     realityCapturedBuckets: [],
     overviewOffered: false,
     overviewAccepted: false,
-    openingDelivered: true, // Frontend displays opening, so mark as delivered
+    openingDelivered: false,
   });
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);

@@ -24,6 +24,7 @@ export interface ConversationStateData {
   realityCapturedBuckets: string[];
   overviewOffered: boolean;
   overviewAccepted: boolean;
+  openingDelivered: boolean; // Sticky flag: opening contract sent only once
 }
 
 export const users = pgTable("users", {

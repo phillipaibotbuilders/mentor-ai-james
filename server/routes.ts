@@ -384,9 +384,21 @@ export async function registerRoutes(
         realityCapturedBuckets: [],
         overviewOffered: false,
         overviewAccepted: false,
+        openingDelivered: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
+      
+      // Request logging for debugging
+      console.log(`[REQ] conversationId=${conversationId} state=${stateData.state} openingDelivered=${stateData.openingDelivered} msgLen=${messages.length}`);
+
+      // OPENING_CONTRACT GUARD: If openingDelivered is true but state is still OPENING_CONTRACT,
+      // force to GROUNDING to prevent re-sending opening contract
+      if (stateData.state === ConversationState.OPENING_CONTRACT && stateData.openingDelivered) {
+        console.log(`[OPENING GUARD] openingDelivered=true, forcing GROUNDING`);
+        stateData.state = ConversationState.GROUNDING;
+      }
+
       if (lastUserMessage) {
         const prevState = stateData.state;
         stateData = computeNextState(stateData, lastUserMessage.content, messages);
@@ -396,6 +408,12 @@ export async function registerRoutes(
         } else {
           console.log(`[STATE] ${stateData.state} (no change)`);
         }
+      }
+
+      // Mark opening as delivered after first request processed
+      if (!stateData.openingDelivered) {
+        stateData.openingDelivered = true;
+        console.log(`[OPENING] Marked openingDelivered=true`);
       }
 
       // SYNTHESIS overview flow handling
@@ -429,7 +447,12 @@ export async function registerRoutes(
       // Persist authoritative state server-side (with LRU eviction if needed)
       setConversationState(conversationId, stateData);
 
-      const systemPrompt = `${JAMES_DOCTRINE}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
+      // Build system prompt with opening contract override when already delivered
+      const openingOverride = stateData.openingDelivered 
+        ? `\n\nCRITICAL OVERRIDE: The opening contract has ALREADY been delivered. Do NOT include "Thanks for starting this..." or any part of the opening contract in your response. Proceed directly with your response for the current state.`
+        : "";
+      
+      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: "system", content: systemPrompt },

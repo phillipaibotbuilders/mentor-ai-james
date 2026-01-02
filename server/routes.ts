@@ -322,10 +322,15 @@ function computeNextState(
       break;
 
     case ConversationState.SYNTHESIS:
-      // Canonical: acceptance, decline, or disengagement → EXIT
-      if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
-        proposedState = ConversationState.EXIT;
+      // GUARD: Only check for acceptance/decline AFTER offer has been made
+      // This prevents premature EXIT on the turn that first enters SYNTHESIS
+      if (currentState.overviewOffered) {
+        // Canonical: acceptance, decline, or disengagement → EXIT
+        if (detectAcceptance(content) || detectDecline(content) || detectDisengagement(content)) {
+          proposedState = ConversationState.EXIT;
+        }
       }
+      // If overviewOffered is false, state remains SYNTHESIS (offer will be made by handler)
       break;
 
     case ConversationState.EXIT:

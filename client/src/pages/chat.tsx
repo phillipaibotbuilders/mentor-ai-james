@@ -10,10 +10,12 @@ interface Message {
   content: string;
 }
 
-const CANONICAL_OPENING = `Thanks for starting this.
-Just to be clear — this is a space for clarity, not fixing or selling.
-We'll go at your pace, and you stay in control.
-If at any point you want to stop, that's fine.`;
+const CANONICAL_OPENING = `I'll keep this straightforward and practical.
+This conversation is about getting clearer on how your business is really running — what's costing you time or money, and what's actually working.
+
+I'm not here to pitch you anything. If there are sensible options worth considering later, we'll only go there if it's useful to you.
+
+To get us started properly: what's the part of running your trade that's taking the most out of you right now?`;
 
 function generateConversationId(): string {
   return crypto.randomUUID();

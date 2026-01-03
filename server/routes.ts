@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { ConversationState, type ConversationStateType, type ConversationStateData } from "@shared/schema";
 
@@ -593,6 +593,73 @@ Keep it brief and conversational.`;
     } catch (error: any) {
       console.error("Chat error:", error?.message);
       res.status(500).json({ error: "CHAT_FAILED", detail: String(error?.message || error) });
+    }
+  });
+
+  // Founder admin: list all transcripts
+  app.get("/api/transcripts", async (_req, res) => {
+    try {
+      const transcriptsDir = join(process.cwd(), "transcripts");
+      
+      if (!existsSync(transcriptsDir)) {
+        return res.json([]);
+      }
+      
+      const files = readdirSync(transcriptsDir)
+        .filter(f => f.endsWith(".json"))
+        .map(filename => {
+          const filepath = join(transcriptsDir, filename);
+          const stats = statSync(filepath);
+          const conversationId = filename.replace(".json", "");
+          
+          // Read first/last entry for preview
+          try {
+            const content = JSON.parse(readFileSync(filepath, "utf-8")) as TranscriptEntry[];
+            return {
+              conversationId,
+              filename,
+              createdAt: stats.birthtime.toISOString(),
+              modifiedAt: stats.mtime.toISOString(),
+              messageCount: content.length,
+              firstMessage: content[0]?.content?.slice(0, 100) || "",
+              lastState: content[content.length - 1]?.state || "UNKNOWN",
+            };
+          } catch {
+            return {
+              conversationId,
+              filename,
+              createdAt: stats.birthtime.toISOString(),
+              modifiedAt: stats.mtime.toISOString(),
+              messageCount: 0,
+              firstMessage: "",
+              lastState: "UNKNOWN",
+            };
+          }
+        })
+        .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
+      
+      res.json(files);
+    } catch (error: any) {
+      console.error("List transcripts error:", error?.message);
+      res.status(500).json({ error: "LIST_TRANSCRIPTS_FAILED" });
+    }
+  });
+
+  // Founder admin: get specific transcript
+  app.get("/api/transcripts/:conversationId", async (req, res) => {
+    try {
+      const { conversationId } = req.params;
+      const filepath = join(process.cwd(), "transcripts", `${conversationId}.json`);
+      
+      if (!existsSync(filepath)) {
+        return res.status(404).json({ error: "TRANSCRIPT_NOT_FOUND" });
+      }
+      
+      const content = JSON.parse(readFileSync(filepath, "utf-8"));
+      res.json(content);
+    } catch (error: any) {
+      console.error("Get transcript error:", error?.message);
+      res.status(500).json({ error: "GET_TRANSCRIPT_FAILED" });
     }
   });
 

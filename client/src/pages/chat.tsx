@@ -107,6 +107,29 @@ export default function Chat() {
     textareaRef.current?.focus();
   }, []);
 
+  // Session restore on mount
+  useEffect(() => {
+    async function restoreSession() {
+      try {
+        const res = await fetch(`/api/session/${conversationId}`);
+        const data = await res.json();
+        
+        if (data.found && data.messages && data.messages.length > 0) {
+          setMessages(data.messages.map((m: { role: string; content: string }, i: number) => ({
+            id: `restored-${i}`,
+            role: m.role as "user" | "assistant",
+            content: m.content,
+          })));
+          setConversationState(data.stateData);
+        }
+      } catch (e) {
+        // Session restore failed, continue with fresh session
+        console.log("Session restore skipped:", e);
+      }
+    }
+    restoreSession();
+  }, [conversationId]);
+
   const handleScroll = () => {
     if (!messagesContainerRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = messagesContainerRef.current;

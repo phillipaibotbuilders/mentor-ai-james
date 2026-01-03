@@ -19,6 +19,7 @@ const JAMES_DOCTRINE = readFileSync(
 // Server-side authoritative state storage with TTL and LRU eviction
 interface ConversationEntry {
   stateData: ConversationStateData;
+  messages: Array<{ role: "user" | "assistant"; content: string }>;
   lastSeenTs: number;
 }
 
@@ -42,16 +43,36 @@ function getConversationState(conversationId: string): ConversationStateData | n
   return entry.stateData;
 }
 
-function setConversationState(conversationId: string, stateData: ConversationStateData): void {
+function setConversationState(
+  conversationId: string, 
+  stateData: ConversationStateData,
+  messages?: Array<{ role: "user" | "assistant"; content: string }>
+): void {
   // Evict LRU entries if at capacity (before adding new)
   if (!conversationStates.has(conversationId) && conversationStates.size >= MAX_CONVERSATIONS) {
     evictLRU();
   }
   
+  const existing = conversationStates.get(conversationId);
   conversationStates.set(conversationId, {
     stateData,
+    messages: messages ?? existing?.messages ?? [],
     lastSeenTs: Date.now(),
   });
+}
+
+function getConversationMessages(conversationId: string): Array<{ role: "user" | "assistant"; content: string }> | null {
+  const entry = conversationStates.get(conversationId);
+  if (!entry) return null;
+  
+  const now = Date.now();
+  if (now - entry.lastSeenTs > TTL_MS) {
+    conversationStates.delete(conversationId);
+    return null;
+  }
+  
+  entry.lastSeenTs = now;
+  return entry.messages;
 }
 
 function evictLRU(): void {
@@ -545,8 +566,12 @@ Keep it brief and conversational.`;
         console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
-      // Persist authoritative state server-side (with LRU eviction if needed)
-      setConversationState(conversationId, stateData);
+      // Persist authoritative state and messages server-side (with LRU eviction if needed)
+      const updatedMessages = messages.map((m: { role: string; content: string }) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
+      setConversationState(conversationId, stateData, updatedMessages);
 
       // Build system prompt with opening contract override when already delivered
       const openingOverride = stateData.openingDelivered 
@@ -581,6 +606,10 @@ Keep it brief and conversational.`;
       await new Promise((resolve) => setTimeout(resolve, delay));
 
       appendTranscript(conversationId, "james", content, stateData.state);
+      
+      // Update session storage with assistant response for page refresh restore
+      const finalMessages = [...updatedMessages, { role: "assistant" as const, content }];
+      setConversationState(conversationId, stateData, finalMessages);
       
       if (stateData.state === ConversationState.EXIT) {
         writeTranscript(conversationId);
@@ -660,6 +689,78 @@ Keep it brief and conversational.`;
     } catch (error: any) {
       console.error("Get transcript error:", error?.message);
       res.status(500).json({ error: "GET_TRANSCRIPT_FAILED" });
+    }
+  });
+
+  // Session restore: get conversation state and messages for page refresh
+  app.get("/api/session/:conversationId", async (req, res) => {
+    try {
+      const { conversationId } = req.params;
+      const stateData = getConversationState(conversationId);
+      const messages = getConversationMessages(conversationId);
+      
+      if (!stateData) {
+        return res.json({ found: false });
+      }
+      
+      res.json({
+        found: true,
+        stateData,
+        messages: messages || [],
+      });
+    } catch (error: any) {
+      console.error("Session restore error:", error?.message);
+      res.status(500).json({ error: "SESSION_RESTORE_FAILED" });
+    }
+  });
+
+  // Analytics: aggregate usage stats (no user identification)
+  app.get("/api/analytics", async (_req, res) => {
+    try {
+      const transcriptsDir = join(process.cwd(), "transcripts");
+      
+      if (!existsSync(transcriptsDir)) {
+        return res.json({
+          totalConversations: 0,
+          activeConversations: conversationStates.size,
+          stateDistribution: {},
+          avgMessagesPerConversation: 0,
+          conversationsByDay: {},
+        });
+      }
+      
+      const files = readdirSync(transcriptsDir).filter(f => f.endsWith(".json"));
+      const stateDistribution: Record<string, number> = {};
+      const conversationsByDay: Record<string, number> = {};
+      let totalMessages = 0;
+      
+      for (const filename of files) {
+        const filepath = join(transcriptsDir, filename);
+        try {
+          const stats = statSync(filepath);
+          const dayKey = stats.mtime.toISOString().split("T")[0];
+          conversationsByDay[dayKey] = (conversationsByDay[dayKey] || 0) + 1;
+          
+          const content = JSON.parse(readFileSync(filepath, "utf-8")) as TranscriptEntry[];
+          totalMessages += content.length;
+          
+          const lastState = content[content.length - 1]?.state || "UNKNOWN";
+          stateDistribution[lastState] = (stateDistribution[lastState] || 0) + 1;
+        } catch {
+          // Skip malformed files
+        }
+      }
+      
+      res.json({
+        totalConversations: files.length,
+        activeConversations: conversationStates.size,
+        stateDistribution,
+        avgMessagesPerConversation: files.length > 0 ? Math.round(totalMessages / files.length) : 0,
+        conversationsByDay,
+      });
+    } catch (error: any) {
+      console.error("Analytics error:", error?.message);
+      res.status(500).json({ error: "ANALYTICS_FAILED" });
     }
   });
 

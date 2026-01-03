@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { readFileSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
 import { ConversationState, type ConversationStateType, type ConversationStateData } from "@shared/schema";
 
@@ -69,6 +69,51 @@ function evictLRU(): void {
     conversationStates.delete(oldestId);
     console.log(`[LRU EVICTED] conversationId=${oldestId}`);
   }
+}
+
+interface TranscriptEntry {
+  timestamp: string;
+  role: "user" | "james";
+  content: string;
+  state: ConversationStateType;
+}
+
+const transcripts = new Map<string, TranscriptEntry[]>();
+const TRANSCRIPTS_DIR = join(process.cwd(), "transcripts");
+
+function ensureTranscriptsDir(): void {
+  if (!existsSync(TRANSCRIPTS_DIR)) {
+    mkdirSync(TRANSCRIPTS_DIR, { recursive: true });
+  }
+}
+
+function appendTranscript(
+  conversationId: string,
+  role: "user" | "james",
+  content: string,
+  state: ConversationStateType
+): void {
+  if (!transcripts.has(conversationId)) {
+    transcripts.set(conversationId, []);
+  }
+  transcripts.get(conversationId)!.push({
+    timestamp: new Date().toISOString(),
+    role,
+    content,
+    state,
+  });
+}
+
+function writeTranscript(conversationId: string): void {
+  const entries = transcripts.get(conversationId);
+  if (!entries || entries.length === 0) return;
+  
+  ensureTranscriptsDir();
+  const filePath = join(TRANSCRIPTS_DIR, `${conversationId}.json`);
+  writeFileSync(filePath, JSON.stringify(entries, null, 2), "utf-8");
+  console.log(`[TRANSCRIPT] Written to ${filePath} (${entries.length} entries)`);
+  
+  transcripts.delete(conversationId);
 }
 
 const STATE_INSTRUCTIONS: Record<ConversationStateType, string> = {
@@ -443,6 +488,8 @@ export async function registerRoutes(
         } else {
           console.log(`[STATE] ${stateData.state} (no change)`);
         }
+        
+        appendTranscript(conversationId, "user", lastUserMessage.content, stateData.state);
       }
 
       // Mark opening as delivered after first request processed
@@ -532,6 +579,12 @@ Keep it brief and conversational.`;
 
       const delay = 900 + Math.random() * 900;
       await new Promise((resolve) => setTimeout(resolve, delay));
+
+      appendTranscript(conversationId, "james", content, stateData.state);
+      
+      if (stateData.state === ConversationState.EXIT) {
+        writeTranscript(conversationId);
+      }
 
       return res.json({
         content,

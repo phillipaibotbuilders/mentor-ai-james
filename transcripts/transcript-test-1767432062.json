@@ -1,0 +1,26 @@
+[
+  {
+    "timestamp": "2026-01-03T09:21:02.792Z",
+    "role": "user",
+    "content": "I run a plumbing business",
+    "state": "GROUNDING"
+  },
+  {
+    "timestamp": "2026-01-03T09:21:04.899Z",
+    "role": "james",
+    "content": "Good to know. Running a plumbing business can be straightforward or complex depending on many factors. What’s one specific challenge or situation you're dealing with right now?",
+    "state": "GROUNDING"
+  },
+  {
+    "timestamp": "2026-01-03T09:21:04.933Z",
+    "role": "user",
+    "content": "I have to go bye",
+    "state": "EXIT"
+  },
+  {
+    "timestamp": "2026-01-03T09:21:07.132Z",
+    "role": "james",
+    "content": "Stopping is fine. What matters is that you leave clearer than you arrived. Take care.",
+    "state": "EXIT"
+  }
+]

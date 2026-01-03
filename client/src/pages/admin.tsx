@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, MessageSquare, Clock, ChevronRight, BarChart3, Users, TrendingUp } from "lucide-react";
+import { ArrowLeft, MessageSquare, Clock, ChevronRight, BarChart3, Users, TrendingUp, Radio, AlertCircle, Zap, Timer } from "lucide-react";
 import { Link } from "wouter";
 
 interface TranscriptSummary {
@@ -31,6 +31,17 @@ interface AnalyticsData {
   stateDistribution: Record<string, number>;
   avgMessagesPerConversation: number;
   conversationsByDay: Record<string, number>;
+}
+
+interface LiveSession {
+  conversationId: string;
+  state: string;
+  messageCount: number;
+  createdAt: number;
+  lastActivityAt: number;
+  lastError?: string;
+  ageMs: number;
+  flags: string[];
 }
 
 function formatDate(dateStr: string): string {
@@ -179,6 +190,198 @@ function AnalyticsTab() {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+const ADMIN_TOKEN = "founder-access-2026";
+
+function formatRelativeTime(timestamp: number): string {
+  const now = Date.now();
+  const diffMs = now - timestamp;
+  const diffSec = Math.floor(diffMs / 1000);
+  const diffMin = Math.floor(diffSec / 60);
+  const diffHour = Math.floor(diffMin / 60);
+  
+  if (diffSec < 60) return `${diffSec}s ago`;
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return `${diffHour}h ago`;
+}
+
+function getFlagBadgeVariant(flag: string): "default" | "secondary" | "outline" | "destructive" {
+  switch (flag) {
+    case "ACTIVE": return "default";
+    case "NEW": return "secondary";
+    case "STALE": return "outline";
+    case "ERROR": return "destructive";
+    default: return "outline";
+  }
+}
+
+function LiveTab() {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  
+  const { data: sessions = [], isLoading, error } = useQuery<LiveSession[]>({
+    queryKey: ["/api/admin/sessions"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/sessions", {
+        headers: { "x-admin-token": ADMIN_TOKEN },
+      });
+      if (!res.ok) throw new Error("Failed to fetch sessions");
+      return res.json();
+    },
+    refetchInterval: 2000,
+  });
+
+  const { data: transcript, isLoading: transcriptLoading } = useQuery<TranscriptEntry[]>({
+    queryKey: ["/api/transcripts", selectedId],
+    queryFn: async () => {
+      const res = await fetch(`/api/transcripts/${selectedId}`);
+      if (!res.ok) throw new Error("Failed to fetch transcript");
+      return res.json();
+    },
+    enabled: !!selectedId,
+  });
+
+  if (selectedId) {
+    return (
+      <div className="space-y-4">
+        <Button
+          variant="ghost"
+          onClick={() => setSelectedId(null)}
+          className="gap-2"
+          data-testid="button-live-back"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to live sessions
+        </Button>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base font-medium">
+              Transcript: {selectedId}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {transcriptLoading ? (
+              <p className="text-muted-foreground">Loading transcript...</p>
+            ) : transcript && transcript.length > 0 ? (
+              <ScrollArea className="h-[400px]">
+                <div className="space-y-3 pr-4">
+                  {transcript.map((entry, i) => (
+                    <div
+                      key={i}
+                      className={`p-3 rounded-md ${
+                        entry.role === "user"
+                          ? "bg-muted ml-8"
+                          : "bg-primary/10 mr-8"
+                      }`}
+                      data-testid={`live-entry-${i}`}
+                    >
+                      <div className="flex items-center gap-2 mb-1 text-xs text-muted-foreground">
+                        <span className="font-medium">
+                          {entry.role === "user" ? "User" : "James"}
+                        </span>
+                        <Badge variant="outline" className="text-xs">
+                          {entry.state}
+                        </Badge>
+                      </div>
+                      <p className="text-sm whitespace-pre-wrap">{entry.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            ) : (
+              <p className="text-muted-foreground">
+                No transcript available yet (saved on EXIT)
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardContent className="py-8 text-center text-destructive">
+          <AlertCircle className="h-8 w-8 mx-auto mb-2" />
+          Failed to load live sessions
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Radio className="h-4 w-4 text-green-500 animate-pulse" />
+          <h2 className="text-lg font-medium">Live Sessions</h2>
+        </div>
+        <Badge variant="secondary" data-testid="badge-live-count">
+          {sessions.length} session{sessions.length !== 1 ? "s" : ""}
+        </Badge>
+      </div>
+
+      {isLoading ? (
+        <p className="text-muted-foreground">Loading sessions...</p>
+      ) : sessions.length === 0 ? (
+        <Card>
+          <CardContent className="py-8 text-center text-muted-foreground">
+            No active sessions. Sessions appear when users start chatting.
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {sessions.map((session) => (
+            <Card
+              key={session.conversationId}
+              className="hover-elevate cursor-pointer"
+              onClick={() => setSelectedId(session.conversationId)}
+              data-testid={`card-live-${session.conversationId}`}
+            >
+              <CardContent className="flex items-center justify-between gap-4 py-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-sm truncate">
+                      {session.conversationId}
+                    </span>
+                    <Badge variant={getStateBadgeVariant(session.state)}>
+                      {session.state}
+                    </Badge>
+                    {session.flags.map((flag) => (
+                      <Badge key={flag} variant={getFlagBadgeVariant(flag)}>
+                        {flag === "ACTIVE" && <Zap className="h-3 w-3 mr-1" />}
+                        {flag === "ERROR" && <AlertCircle className="h-3 w-3 mr-1" />}
+                        {flag === "STALE" && <Timer className="h-3 w-3 mr-1" />}
+                        {flag}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                    <span className="flex items-center gap-1">
+                      <MessageSquare className="h-3 w-3" />
+                      {session.messageCount} messages
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {formatRelativeTime(session.lastActivityAt)}
+                    </span>
+                  </div>
+                  {session.lastError && (
+                    <p className="mt-1 text-sm text-destructive truncate">
+                      Error: {session.lastError}
+                    </p>
+                  )}
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -351,6 +554,10 @@ export default function Admin() {
               <MessageSquare className="h-4 w-4 mr-2" />
               Transcripts
             </TabsTrigger>
+            <TabsTrigger value="live" data-testid="tab-live">
+              <Radio className="h-4 w-4 mr-2" />
+              Live
+            </TabsTrigger>
           </TabsList>
           
           <TabsContent value="analytics">
@@ -359,6 +566,10 @@ export default function Admin() {
           
           <TabsContent value="transcripts">
             <TranscriptsTab />
+          </TabsContent>
+          
+          <TabsContent value="live">
+            <LiveTab />
           </TabsContent>
         </Tabs>
       </main>

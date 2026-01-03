@@ -1,0 +1,144 @@
+You are Agent 3 operating in EXECUTION MODE.
+No design discussion. No alternatives. No commentary.
+Implement EVERYTHING below exactly as specified.
+
+OBJECTIVE
+Implement a Founder-only Live Session Monitor for the existing Project Agent app, per Path B (CANON).
+
+SCOPE
+Server + Admin UI only.
+No user identification.
+No summaries.
+No scoring.
+No behavioural inference.
+No analytics beyond operational visibility.
+
+────────────────────────────────
+PART 1 — SERVER: LIVE SESSION REGISTRY
+────────────────────────────────
+
+1. Create file: server/liveSessions.ts
+
+Implement an in-memory registry with:
+- conversationId (string)
+- state (string)
+- messageCount (number)
+- createdAt (timestamp)
+- lastActivityAt (timestamp)
+- lastError? (string)
+
+Export the following functions EXACTLY:
+- upsertSession({ conversationId, state?, messageCount?, lastError? })
+- incrementMessageCount(conversationId)
+- markError(conversationId, error)
+- listSessions()
+- getSession(conversationId)
+
+Registry must:
+- Use Map<string, LiveSessionState>
+- Update lastActivityAt on every write
+- Persist only in memory (NO DB)
+
+────────────────────────────────
+PART 2 — SERVER: INSTRUMENT CHAT ROUTE
+────────────────────────────────
+
+2. In the existing POST /api/chat handler:
+
+At minimum, add these hooks:
+
+- On request entry:
+  upsertSession({ conversationId, state: "REQUEST_IN" })
+
+- When a USER message is accepted:
+  incrementMessageCount(conversationId)
+
+- When ASSISTANT response is produced:
+  incrementMessageCount(conversationId)
+
+- After response is built:
+  upsertSession({
+    conversationId,
+    state: response.conversationState.state ?? "UNKNOWN"
+  })
+
+- On ANY exception:
+  markError(conversationId, error)
+
+Do NOT change existing chat behaviour.
+
+────────────────────────────────
+PART 3 — SERVER: ADMIN API
+────────────────────────────────
+
+3. Add endpoint:
+GET /api/admin/sessions
+
+Response must include:
+- conversationId
+- state
+- messageCount
+- createdAt
+- lastActivityAt
+- lastError
+- ageMs
+- flags:
+  - ACTIVE (<= 5 min)
+  - STALE (>= 2 min, no error)
+  - ERROR (state === "ERROR" OR lastError exists)
+  - NEW (< 30 seconds since createdAt)
+
+Sort sessions by most recent activity first.
+
+This endpoint must be FOUNDER-ONLY.
+If no auth exists, gate via x-admin-token header using an env var.
+
+────────────────────────────────
+PART 4 — ADMIN UI: LIVE TAB
+────────────────────────────────
+
+4. Extend existing /admin UI:
+
+Add a third tab labelled: "Live"
+
+Live tab must:
+- Poll /api/admin/sessions every 2 seconds
+- Display a table or list with:
+  - Conversation ID (clickable)
+  - State
+  - Message Count
+  - Last Activity (relative time)
+  - Flags as badges (ACTIVE / STALE / ERROR / NEW)
+
+Clicking a Conversation ID must open the existing transcript view
+(using existing routing or query params).
+
+NO message content displayed here.
+
+────────────────────────────────
+PART 5 — NON-NEGOTIABLE CONSTRAINTS
+────────────────────────────────
+
+- No user identifiers
+- No summaries
+- No analytics scoring
+- No sentiment analysis
+- No AI inference
+- No persistence beyond transcripts
+- No UI redesign outside /admin
+- No breaking changes
+
+────────────────────────────────
+DELIVERABLE
+────────────────────────────────
+
+When complete:
+- Live sessions appear within 2 seconds of user activity
+- State transitions update in real time
+- Errors are immediately visible
+- Stale sessions are flagged after inactivity
+- Admin can click through to transcripts
+
+Mark task complete only when all above works.
+
+END OF INSTRUCTIONS.

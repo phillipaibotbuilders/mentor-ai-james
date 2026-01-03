@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { ConversationState, type ConversationStateType, type ConversationStateData } from "@shared/schema";
+import { upsertSession, incrementMessageCount, markError, listSessions, getSession } from "./liveSessions";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -465,8 +466,10 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   app.post("/api/chat", async (req, res) => {
+    const conversationId = req.body?.conversationId;
+    
     try {
-      const { messages, conversationState, conversationId } = req.body;
+      const { messages, conversationState } = req.body;
 
       if (!messages || !Array.isArray(messages)) {
         return res.status(400).json({ error: "Messages array is required" });
@@ -475,6 +478,9 @@ export async function registerRoutes(
       if (!conversationId) {
         return res.status(400).json({ error: "conversationId is required" });
       }
+
+      // Live session: mark request entry
+      upsertSession({ conversationId, state: "REQUEST_IN" });
 
       // Get or initialize server-side authoritative state (with TTL check)
       let stateData: ConversationStateData = getConversationState(conversationId) || {
@@ -501,6 +507,9 @@ export async function registerRoutes(
       }
 
       if (lastUserMessage) {
+        // Live session: user message accepted
+        incrementMessageCount(conversationId);
+        
         const prevState = stateData.state;
         stateData = computeNextState(stateData, lastUserMessage.content, messages);
         
@@ -607,6 +616,9 @@ Keep it brief and conversational.`;
 
       appendTranscript(conversationId, "james", content, stateData.state);
       
+      // Live session: assistant response produced
+      incrementMessageCount(conversationId);
+      
       // Update session storage with assistant response for page refresh restore
       const finalMessages = [...updatedMessages, { role: "assistant" as const, content }];
       setConversationState(conversationId, stateData, finalMessages);
@@ -615,12 +627,22 @@ Keep it brief and conversational.`;
         writeTranscript(conversationId);
       }
 
+      // Live session: update with final state
+      upsertSession({
+        conversationId,
+        state: stateData.state ?? "UNKNOWN",
+      });
+
       return res.json({
         content,
         conversationState: stateData,
       });
     } catch (error: any) {
       console.error("Chat error:", error?.message);
+      // Live session: mark error
+      if (conversationId) {
+        markError(conversationId, String(error?.message || error));
+      }
       res.status(500).json({ error: "CHAT_FAILED", detail: String(error?.message || error) });
     }
   });
@@ -762,6 +784,63 @@ Keep it brief and conversational.`;
       console.error("Analytics error:", error?.message);
       res.status(500).json({ error: "ANALYTICS_FAILED" });
     }
+  });
+
+  // Live session monitor: get all active sessions (Founder-only)
+  app.get("/api/admin/sessions", (req, res) => {
+    // Gate via x-admin-token header - requires ADMIN_TOKEN env var
+    const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+    if (!ADMIN_TOKEN) {
+      return res.status(503).json({ error: "ADMIN_TOKEN_NOT_CONFIGURED" });
+    }
+    
+    const token = req.headers["x-admin-token"];
+    if (token !== ADMIN_TOKEN) {
+      return res.status(401).json({ error: "UNAUTHORIZED" });
+    }
+    
+    const now = Date.now();
+    const sessions = listSessions();
+    
+    const sessionsWithFlags = sessions.map((session) => {
+      const ageMs = now - session.createdAt;
+      const inactivityMs = now - session.lastActivityAt;
+      
+      const flags: string[] = [];
+      
+      // ACTIVE: <= 5 min since last activity
+      if (inactivityMs <= 5 * 60 * 1000) {
+        flags.push("ACTIVE");
+      }
+      
+      // STALE: >= 2 min since last activity, no error
+      if (inactivityMs >= 2 * 60 * 1000 && session.state !== "ERROR" && !session.lastError) {
+        flags.push("STALE");
+      }
+      
+      // ERROR: state is ERROR or lastError exists
+      if (session.state === "ERROR" || session.lastError) {
+        flags.push("ERROR");
+      }
+      
+      // NEW: < 30 seconds since creation
+      if (ageMs < 30 * 1000) {
+        flags.push("NEW");
+      }
+      
+      return {
+        conversationId: session.conversationId,
+        state: session.state,
+        messageCount: session.messageCount,
+        createdAt: session.createdAt,
+        lastActivityAt: session.lastActivityAt,
+        lastError: session.lastError,
+        ageMs,
+        flags,
+      };
+    });
+    
+    res.json(sessionsWithFlags);
   });
 
   return httpServer;

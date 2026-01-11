@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { join } from "path";
 import { ConversationState, type ConversationStateType, type ConversationStateData } from "@shared/schema";
 import { upsertSession, incrementMessageCount, markError, listSessions, getSession } from "./liveSessions";
+import { evaluateJamesOutput } from "./jamesPolicy";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -605,6 +606,41 @@ Keep it brief and conversational.`;
       });
 
       let content = response.choices[0]?.message?.content || "";
+      
+      // JAMES POLICY GATE: Enforce thought-led boundaries
+      const SAFE_REFUSAL = "I can't produce messages, scripts, plans, or step-by-step actions. What's weighing on you most right now: time, money, or headspace?";
+      
+      let policyCheck = evaluateJamesOutput(content);
+      if (!policyCheck.ok) {
+        console.log(`[POLICY VIOLATION] ${policyCheck.reason} - attempting repair`);
+        
+        // ONE repair retry with repair prompt
+        const repairMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+          { role: "system", content: policyCheck.repairPrompt },
+          ...messages.map((m: { role: string; content: string }) => ({
+            role: m.role as "user" | "assistant",
+            content: m.content,
+          })),
+        ];
+        
+        const repairResponse = await openai.chat.completions.create({
+          model: "gpt-4.1-mini",
+          messages: repairMessages,
+          stream: false,
+          max_completion_tokens: maxTokens,
+        });
+        
+        const repairedContent = repairResponse.choices[0]?.message?.content || "";
+        const repairCheck = evaluateJamesOutput(repairedContent);
+        
+        if (!repairCheck.ok) {
+          console.log(`[POLICY REPAIR FAILED] ${repairCheck.reason} - using safe refusal`);
+          content = SAFE_REFUSAL;
+        } else {
+          console.log(`[POLICY REPAIR SUCCESS]`);
+          content = repairedContent;
+        }
+      }
       
       // Apply NO SILENCE RULE safety net (except for EXIT state and overview generation)
       if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted) {

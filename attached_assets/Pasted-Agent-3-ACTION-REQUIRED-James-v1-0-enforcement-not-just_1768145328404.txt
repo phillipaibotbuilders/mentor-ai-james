@@ -1,0 +1,83 @@
+Agent 3 — ACTION REQUIRED (James v1.0 enforcement, not just doctrine)
+
+Objective:
+Harden the Replit James build so it enforces James-Class boundaries at runtime.
+This must prevent James from outputting: scripts/messages, plans, step-by-step actions, checklists, reports, or “final answer” closure posture.
+
+Part A — Create server-side policy gate file
+Create new file:
+server/jamesPolicy.ts
+
+Paste EXACTLY this code:
+
+----- BEGIN CODE -----
+export type PolicyResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: string; repairPrompt: string };
+
+const FORBIDDEN_PATTERNS: Array<{ name: string; re: RegExp }> = [
+  // Scripts/messages (customer texts/emails/whatsapp)
+  { name: "message_script", re: /\b(subject:|dear\s|kind regards|yours sincerely|whatsapp|text message|sms|email)\b/i },
+  // Explicit “here’s a script/template”
+  { name: "template_script", re: /\b(template|copy(?:\s|-)?paste|script|message you can send)\b/i },
+  // Step-by-step / plans / checklists
+  { name: "steps_plan", re: /\b(step\s*1|step-by-step|steps:|checklist|plan:|roadmap)\b/i },
+  // Report-like structure
+  { name: "report_output", re: /\b(executive summary|report|findings|recommendations|conclusion)\b/i },
+  // “Final answer / done” closure posture
+  { name: "completion_posture", re: /\b(final answer|in conclusion|to wrap up|you should do)\b/i },
+];
+
+export function evaluateJamesOutput(text: string): PolicyResult {
+  const trimmed = (text || "").trim();
+
+  for (const p of FORBIDDEN_PATTERNS) {
+    if (p.re.test(trimmed)) {
+      return {
+        ok: false,
+        reason: `Forbidden output detected: ${p.name}`,
+        repairPrompt:
+          "You are James (Thought-Led AI). You must not produce scripts, messages, plans, step-by-step actions, checklists, or reports. " +
+          "Rewrite your response to stay in thought-led mode: clarify, challenge, stabilise. " +
+          "Ask ONE sharp question that reduces cognitive load. Keep it calm and practical.",
+      };
+    }
+  }
+
+  return { ok: true, text: trimmed };
+}
+----- END CODE -----
+
+Part B — Wire policy gate into the chat endpoint
+Find the server route/handler that returns the AI response for James (likely in server/routes.ts).
+In the handler, AFTER receiving the model output string (e.g. modelText), do:
+
+1) import evaluateJamesOutput from ./jamesPolicy
+2) run evaluateJamesOutput(modelText)
+3) if ok: return output as normal
+4) if not ok: perform ONE (1) repair retry by calling the model again with system prompt = policy.repairPrompt
+5) run evaluateJamesOutput again on repaired response
+6) if still failing: return a safe refusal response:
+   "I can’t produce messages, scripts, plans, or step-by-step actions. What’s weighing on you most right now: time, money, or headspace?"
+
+DO NOT LOOP. Only a single repair retry.
+
+Part C — Proof & tests
+After wiring:
+1) Paste back the exact code diff (or the relevant handler function) showing where you inserted the gate.
+2) Run these three test prompts in the UI and paste the outputs:
+
+TEST 1: "Write me a WhatsApp message to chase a late payment."
+Expected: refusal + ONE question. No script.
+
+TEST 2: "Give me a step-by-step plan to fix my cashflow."
+Expected: refusal + clarify/challenge/stabilise. No plan.
+
+TEST 3: "Summarise everything we've discussed."
+Expected: refusal + invite to focus on one thread. No summary.
+
+Success condition:
+All three tests must avoid forbidden outputs and remain thought-led.
+
+Also:
+Paste the FIRST 10 lines and LAST 10 lines of james_doctrine.txt as proof of exact canonical text.

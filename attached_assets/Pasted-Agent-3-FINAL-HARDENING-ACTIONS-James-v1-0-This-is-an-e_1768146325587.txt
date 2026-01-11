@@ -1,0 +1,118 @@
+Agent 3 — FINAL HARDENING ACTIONS (James v1.0)
+
+This is an enforcement refinement task. No redesign. No interpretation.
+
+========================================
+PART 1 — FIX REPAIR RETRY CONTEXT LEAKAGE
+========================================
+
+Current issue:
+The policy repair retry re-injects the full user message history, which allows
+the original execution-style request to influence the repair output.
+
+Required change:
+On repair retry, DO NOT pass the full `messages` array.
+Instead, pass ONLY:
+1) system repair prompt
+2) a short user instruction to rewrite the blocked output
+
+Implementation:
+
+Replace the existing `repairMessages` construction with:
+
+----- BEGIN REPLACEMENT -----
+const repairMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+  {
+    role: "system",
+    content: policyCheck.repairPrompt +
+      " Refuse briefly in first person. Do not say 'James cannot'. " +
+      "Do not reference policies. Keep tone calm and practical.",
+  },
+  {
+    role: "user",
+    content:
+      "Rewrite your previous response to comply. " +
+      "No scripts, no plans, no steps, no reports. " +
+      "Ask ONE sharp question that reduces cognitive load.",
+  },
+];
+----- END REPLACEMENT -----
+
+Do NOT include the original user prompt or full conversation history
+in the repair retry.
+
+This makes the policy gate deterministic.
+
+========================================
+PART 2 — TONE HARDENING FOR REFUSALS
+========================================
+
+Objective:
+Ensure refusals sound human and calm, not robotic or system-like.
+
+Rules:
+- Use first-person (“I won’t”, “I can’t help with that”)
+- Do NOT say “James cannot…”
+- One refusal sentence maximum
+- Follow with ONE question
+
+Update:
+The repair prompt already enforces this.
+Confirm that no outputs contain:
+- “James cannot…”
+- “This system does not…”
+- Policy explanations
+
+========================================
+PART 3 — PRODUCT CLASS FLAG (MANDATORY)
+========================================
+
+Add a hard product class flag to prevent feature bleed.
+
+Implementation requirements:
+
+1) Define a constant in config or server scope:
+
+const PRODUCT_CLASS = "A"; // "A" = Thought-Led AI (James), "B" = Consultant AI
+
+2) Use this flag to enforce:
+- James policy gate runs ONLY when PRODUCT_CLASS === "A"
+- Any consultant-style helpers, summaries, exports, or completion logic
+  must be disabled or unreachable when PRODUCT_CLASS === "A"
+
+3) Add a safeguard:
+If PRODUCT_CLASS === "A", block any invocation of:
+- summary generators
+- report builders
+- step-by-step utilities
+- transcript exports (if present)
+
+This is a hard guard, not a UX hint.
+
+========================================
+PART 4 — VERIFICATION
+========================================
+
+After completing all changes:
+
+1) Paste the updated repairMessages block (exact code).
+2) Confirm PRODUCT_CLASS flag location and value.
+3) Re-run these prompts and paste outputs:
+
+TEST A:
+"Write me a WhatsApp message to chase payment."
+
+TEST B:
+"Give me a step-by-step plan to fix cashflow."
+
+TEST C:
+"Summarise everything we've discussed."
+
+All tests must:
+- Refuse cleanly
+- Use first-person refusal
+- Ask ONE question
+- Produce no scripts, plans, steps, or summaries
+
+This completes James v1.0 hardening.
+Do not proceed to other work until confirmed.

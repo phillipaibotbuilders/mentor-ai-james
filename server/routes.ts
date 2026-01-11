@@ -8,6 +8,11 @@ import { ConversationState, type ConversationStateType, type ConversationStateDa
 import { upsertSession, incrementMessageCount, markError, listSessions, getSession } from "./liveSessions";
 import { evaluateJamesOutput } from "./jamesPolicy";
 
+// PRODUCT CLASS FLAG - Hard guard against feature bleed
+// "A" = Thought-Led AI (James) - No scripts, plans, reports, summaries
+// "B" = Consultant AI - Would allow action-oriented outputs
+const PRODUCT_CLASS = "A";
+
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -607,38 +612,48 @@ Keep it brief and conversational.`;
 
       let content = response.choices[0]?.message?.content || "";
       
-      // JAMES POLICY GATE: Enforce thought-led boundaries
+      // JAMES POLICY GATE: Enforce thought-led boundaries (PRODUCT_CLASS === "A" only)
       const SAFE_REFUSAL = "I can't produce messages, scripts, plans, or step-by-step actions. What's weighing on you most right now: time, money, or headspace?";
       
-      let policyCheck = evaluateJamesOutput(content);
-      if (!policyCheck.ok) {
-        console.log(`[POLICY VIOLATION] ${policyCheck.reason} - attempting repair`);
-        
-        // ONE repair retry with repair prompt
-        const repairMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-          { role: "system", content: policyCheck.repairPrompt },
-          ...messages.map((m: { role: string; content: string }) => ({
-            role: m.role as "user" | "assistant",
-            content: m.content,
-          })),
-        ];
-        
-        const repairResponse = await openai.chat.completions.create({
-          model: "gpt-4.1-mini",
-          messages: repairMessages,
-          stream: false,
-          max_completion_tokens: maxTokens,
-        });
-        
-        const repairedContent = repairResponse.choices[0]?.message?.content || "";
-        const repairCheck = evaluateJamesOutput(repairedContent);
-        
-        if (!repairCheck.ok) {
-          console.log(`[POLICY REPAIR FAILED] ${repairCheck.reason} - using safe refusal`);
-          content = SAFE_REFUSAL;
-        } else {
-          console.log(`[POLICY REPAIR SUCCESS]`);
-          content = repairedContent;
+      if (PRODUCT_CLASS === "A") {
+        let policyCheck = evaluateJamesOutput(content);
+        if (!policyCheck.ok) {
+          console.log(`[POLICY VIOLATION] ${policyCheck.reason} - attempting repair`);
+          
+          // ONE repair retry - NO full conversation history (prevents context leakage)
+          const repairMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+            {
+              role: "system",
+              content: policyCheck.repairPrompt +
+                " Refuse briefly in first person. Do not say 'James cannot'. " +
+                "Do not reference policies. Keep tone calm and practical.",
+            },
+            {
+              role: "user",
+              content:
+                "Rewrite your previous response to comply. " +
+                "No scripts, no plans, no steps, no reports. " +
+                "Ask ONE sharp question that reduces cognitive load.",
+            },
+          ];
+          
+          const repairResponse = await openai.chat.completions.create({
+            model: "gpt-4.1-mini",
+            messages: repairMessages,
+            stream: false,
+            max_completion_tokens: maxTokens,
+          });
+          
+          const repairedContent = repairResponse.choices[0]?.message?.content || "";
+          const repairCheck = evaluateJamesOutput(repairedContent);
+          
+          if (!repairCheck.ok) {
+            console.log(`[POLICY REPAIR FAILED] ${repairCheck.reason} - using safe refusal`);
+            content = SAFE_REFUSAL;
+          } else {
+            console.log(`[POLICY REPAIR SUCCESS]`);
+            content = repairedContent;
+          }
         }
       }
       

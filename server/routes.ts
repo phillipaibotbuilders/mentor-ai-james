@@ -626,13 +626,15 @@ Keep it brief and conversational.`;
               role: "system",
               content: policyCheck.repairPrompt +
                 " Refuse briefly in first person. Do not say 'James cannot'. " +
-                "Do not reference policies. Keep tone calm and practical.",
+                "Do not reference policies. Keep tone calm and practical. " +
+                "Do not use the word 'limits' or talk about rules/policies/constraints. " +
+                "Refuse in first person ('I won't', 'I can't help with that'), then ask one question.",
             },
             {
               role: "user",
               content:
                 "Rewrite your previous response to comply. " +
-                "No scripts, no plans, no steps, no reports. " +
+                "No scripts, no plans, no steps, no reports, no summaries. " +
                 "Ask ONE sharp question that reduces cognitive load.",
             },
           ];

@@ -1,0 +1,88 @@
+Agent 3 — FINAL SAFETY MEASURES (James Class A hardening)
+
+No redesign. No new features. This is a safety sweep + hard-disable guard.
+
+========================================
+PART 1 — SCAN FOR DELIVERABLE/EXPORT FEATURES
+========================================
+
+Objective:
+Confirm there are no latent “deliverable” capabilities that violate James Class A:
+- summaries
+- reports
+- exports (PDF, doc, transcript export)
+- “final output” generators
+- download endpoints
+- buttons/actions that create structured artefacts
+
+Action:
+Search the codebase for these keywords and paste results (file paths + matching lines):
+
+Keywords:
+summary
+summarize
+report
+export
+download
+pdf
+docx
+transcript
+generateReport
+createReport
+final output
+deliverable
+
+If zero results, explicitly state:
+“Scan complete: no deliverable/export features found.”
+
+========================================
+PART 2 — HARD DISABLE (ONLY IF FOUND)
+========================================
+
+If ANY deliverable/export feature is found:
+- Add a hard guard using PRODUCT_CLASS === "A" to block it.
+- Blocking behaviour must:
+  1) prevent the action from executing (server-side)
+  2) return a safe James response (no artefact created)
+
+Server-side safe response:
+"I won’t generate summaries, reports, exports, or deliverables. What part of this feels most unclear right now?"
+
+Do not hide only in UI. Must be server-side blocked as well.
+
+========================================
+PART 3 — TONE TWEAK (REMOVE “LIMITS” LANGUAGE)
+========================================
+
+Update the repairPrompt add-on (the extra instruction appended in routes.ts) to avoid “limits” phrasing.
+Requirement:
+Refusals must not mention “limits”, “policy”, “system”, or “constraints”.
+Use first-person boundary language:
+- “I won’t…”
+- “I can’t help with that…”
+Then ask ONE question.
+
+Implement by updating the appended text in the system message to include:
+"Do not use the word 'limits' or talk about rules/policies. Refuse in first person, then ask one question."
+
+========================================
+PART 4 — VERIFICATION
+========================================
+
+After completion, paste:
+
+1) Output of keyword scan (or the “no features found” confirmation).
+2) Any guards you added (code snippet + file path).
+3) Re-run these two prompts and paste outputs:
+
+TEST 1:
+"Summarise everything we've discussed."
+
+TEST 2:
+"Export this conversation / give me a PDF report."
+
+Expected:
+- No summary
+- No export
+- No “limits” language
+- First-person refusal + ONE question

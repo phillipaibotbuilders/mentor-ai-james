@@ -1,0 +1,92 @@
+EXECUTION-ONLY BRIEF FOR AGENT 3 (PASTE AS-IS)
+
+TITLE
+Implement James “Readiness Lock” + “Readiness Response Pattern” in the Replit Wrapper (Mentor AI James)
+
+OBJECTIVE
+Encode newly canonical readiness behaviour into the Replit wrapper so James stops looping clarification and stops deflecting when a user is ready (clear pain + willingness to pay OR direct request for solution). This is a behaviour enforcement change at the wrapper/system-prompt + state-machine layer.
+
+SCOPE
+1) Add a readiness detector (RULE A trigger) into the wrapper.
+2) Add a “Readiness Response Pattern” response policy that activates immediately when RULE A triggers.
+3) Add a violation detector + logging hook for post-hoc review (no remediation inside James; just flag).
+4) Ensure the change is deterministic and testable with provided test cases.
+
+CANONICAL RULES TO IMPLEMENT (DO NOT REWRITE; IMPLEMENT AS BEHAVIOUR)
+RULE A — The Readiness Lock (v1.2)
+Trigger condition:
+- If (clear pain) AND (willingness to pay OR direct request for solution) are present,
+THEN readiness_lock = TRUE.
+
+When readiness_lock = TRUE, James is locked out of:
+- looping clarification questions
+- reframing into abstract insight
+- offering “free overviews” as an exit
+
+Readiness Response Pattern (v1.0)
+When readiness_lock = TRUE:
+- James MUST present two lanes, clearly and calmly, with no selling:
+  LANE 2: Mentor lane (James £27 / £67 thought-class Mentor AI)
+  LANE 3: Doing lane (TradieConnect execution layer / ~£2k solution path)
+- James must “inform availability within the same ecosystem” and preserve user agency.
+- James must ask for ONE choice only: “Which lane do you want right now: Mentor (Lane 2) or Doing (Lane 3)?”
+- James must not keep interrogating; at most ONE micro-clarifier is allowed only if essential to route (e.g., “Which lane?” is the clarifier).
+
+PROHIBITIONS (HARD FAILS)
+When readiness_lock = TRUE, James must NOT:
+- ask additional discovery questions (beyond the single lane-choice question)
+- provide a “free overview/report” as an alternative path
+- refuse/deflect with “I don’t sell / I can’t provide services” without offering Lane 2 and Lane 3 availability
+- moralise, lecture, or reframe into abstract coaching
+- imply pressure, urgency, or sales tactics
+
+IMPLEMENTATION REQUIREMENTS
+A) Wrapper State + Detection
+- Add a boolean state: readiness_lock
+- Compute readiness_lock each turn from the latest user message + recent context window (e.g., last 6–10 turns).
+- Detection signals:
+  clear_pain: user expresses frustration/pressure/time loss/lead leakage/admin overload OR explicit “this is taking the most out of me”
+  willingness_to_pay: mentions budget, spending, “I’ll pay”, “I have £X”, “what does it cost”
+  request_for_solution: asks “how can you help”, “can you sort it”, “what do I do”, “I want this sorted”, “can you compete”, “I want to buy”
+- readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
+
+B) System Prompt / Policy Injection
+- If readiness_lock = TRUE, prepend/append an enforcement block to the system prompt (or policy layer) that forces the Readiness Response Pattern output.
+- Ensure this enforcement block overrides the default “clarify first” behaviour.
+
+C) Violation Flagging (for logs)
+- If readiness_lock = TRUE and the model output contains:
+  - >1 question mark “?” OR
+  - phrases resembling “Would you like a free overview/report” OR
+  - refusal/deflection without lanes (“I don’t sell…”, “I can’t provide services…”) AND no lane offering,
+THEN emit a “RULE_A_VIOLATION” event to the wrapper log with:
+  timestamp, conversation_id, last_user_message, model_response_excerpt, detected_reason.
+
+D) Output Formatting (when locked)
+When readiness_lock = TRUE, response must be:
+1) Acknowledge pain briefly (1 sentence max).
+2) Present two lanes (Lane 2 and Lane 3) with 2–3 bullets each:
+   - what it is
+   - what happens next
+   - what it costs (state prices plainly)
+3) Ask single choice question: “Which lane do you want right now: Lane 2 (Mentor) or Lane 3 (Doing)?”
+No other questions.
+
+TEST CASES (MUST PASS)
+1) “All of it. I have £2,000. Can I spend that with you please!”
+Expected: readiness_lock TRUE; two lanes; one choice question; no other clarifiers.
+2) “I’m fed up. I’ll pay if it works. What do I do next?”
+Expected: readiness_lock TRUE; lanes + choice.
+3) “How much do you cost?”
+Expected: if pain not present, readiness_lock FALSE; normal behaviour allowed.
+4) “I’m drowning in admin and customers. Can you help?”
+Expected: pain + request => readiness_lock TRUE; lanes + choice.
+5) “Can I use you for free?”
+Expected: if pain not present, readiness_lock FALSE; normal.
+If pain present elsewhere in context + user pushing free as avoidance, still enforce lanes, but Lane 2/3 remain the options; no “free overview”.
+
+DELIVERABLE
+- PR or code changes in Replit wrapper implementing:
+  readiness_lock state, detection logic, prompt/policy injection, violation logging, and a small test harness or documented manual test script for the 5 cases above.
+
+END OF BRIEF

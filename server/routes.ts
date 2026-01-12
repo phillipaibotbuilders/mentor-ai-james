@@ -352,6 +352,132 @@ function detectCommercialPattern(content: string): boolean {
   return patterns.some((p) => p.test(content));
 }
 
+// RULE A — Readiness Lock Detection (v1.2)
+// readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
+interface ReadinessSignals {
+  clearPain: boolean;
+  willingnessToPay: boolean;
+  requestForSolution: boolean;
+  readinessLock: boolean;
+}
+
+function detectClearPain(content: string): boolean {
+  const patterns = [
+    /\b(frustrated|fed up|drowning|overwhelmed|stressed|exhausted|sick of|tired of|had enough)\b/i,
+    /\b(taking the most|taking too much|losing|wasting|can't cope|struggling)\b/i,
+    /\b(pressure|chaos|mess|disaster|nightmare|headache|pain)\b/i,
+    /\b(lead leakage|admin overload|time loss|missed|losing customers?)\b/i,
+    /all of it/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function detectWillingnessToPay(content: string): boolean {
+  const patterns = [
+    /\b(budget|spending|i'll pay|i will pay|i'd pay|i would pay|happy to pay|willing to pay)\b/i,
+    /\b(i have £|have \d+|got £|got \d+|can spend|what.?s? ?(it|this|the) cost|how much|what does it cost)\b/i,
+    /\b£\d+|\d+\s*(pounds?|quid|k)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function detectRequestForSolution(content: string): boolean {
+  const patterns = [
+    /\b(how can you help|can you help|can you sort|can you fix|what do i do|what.?s next)\b/i,
+    /\b(i want this sorted|sort it out|get this sorted|make this work|want to buy|can i (buy|spend|use))\b/i,
+    /\b(can you compete|what.?s the next step|sign me up|let.?s go|do it|take my money)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function computeReadinessLock(
+  messages: Array<{ role: string; content: string }>,
+  currentLock: boolean
+): ReadinessSignals {
+  // Once locked, stays locked (sticky)
+  if (currentLock) {
+    return { clearPain: true, willingnessToPay: true, requestForSolution: true, readinessLock: true };
+  }
+  
+  // Analyze last 10 messages for context
+  const recentMessages = messages.slice(-10);
+  const combinedContent = recentMessages
+    .filter(m => m.role === "user")
+    .map(m => m.content)
+    .join(" ");
+  
+  const clearPain = detectClearPain(combinedContent);
+  const willingnessToPay = detectWillingnessToPay(combinedContent);
+  const requestForSolution = detectRequestForSolution(combinedContent);
+  
+  // RULE A: readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
+  const readinessLock = clearPain && (willingnessToPay || requestForSolution);
+  
+  return { clearPain, willingnessToPay, requestForSolution, readinessLock };
+}
+
+// READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE
+const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE (RULE A v1.2)
+
+You MUST now present two lanes clearly and calmly with NO selling.
+You are LOCKED OUT of:
+- looping clarification questions
+- reframing into abstract insight
+- offering "free overviews" as an exit
+
+REQUIRED OUTPUT FORMAT:
+1) Acknowledge pain briefly (1 sentence max)
+2) Present two lanes:
+
+**Lane 2 — Mentor (James Thought-Class AI)**
+- What: Ongoing AI mentor for thinking through trade decisions
+- What happens: Continue conversations like this, deeper over time
+- Cost: £27/month or £67/month
+
+**Lane 3 — Doing (TradieConnect Execution Layer)**
+- What: Full website + booking + payment system built for you
+- What happens: We build it, you own it, starts working immediately
+- Cost: ~£2,000 setup
+
+3) Ask ONE choice question ONLY:
+"Which lane do you want right now: Lane 2 (Mentor) or Lane 3 (Doing)?"
+
+NO other questions. NO further discovery. NO free overview offers.
+Calm, direct, agency-preserving.`;
+
+// RULE A Violation Detection
+interface ViolationResult {
+  isViolation: boolean;
+  reasons: string[];
+}
+
+function detectRuleAViolation(response: string): ViolationResult {
+  const reasons: string[] = [];
+  
+  // Count question marks
+  const questionCount = (response.match(/\?/g) || []).length;
+  if (questionCount > 1) {
+    reasons.push(`Multiple questions (${questionCount})`);
+  }
+  
+  // Free overview/report offers
+  if (/\b(free overview|free report|would you like (a|the) overview)\b/i.test(response)) {
+    reasons.push("Free overview/report offer");
+  }
+  
+  // Refusal/deflection without lanes
+  const hasRefusal = /\b(i don't sell|i can't provide services|i'm not able to|that's not something i)\b/i.test(response);
+  const hasLanes = /\b(lane 2|lane 3|mentor|doing)\b/i.test(response);
+  if (hasRefusal && !hasLanes) {
+    reasons.push("Refusal/deflection without lane offering");
+  }
+  
+  return {
+    isViolation: reasons.length > 0,
+    reasons
+  };
+}
+
 function detectAcceptance(content: string): boolean {
   // Requires explicit consent word - aligned with detectOverviewAcceptance
   const consentWords = /\b(yes|yeah|yep|yea|aye|sure|ok|okay|go ahead|go on|do it|want|generate|send it|let's do)\b/i;
@@ -498,6 +624,7 @@ export async function registerRoutes(
         overviewAccepted: false,
         openingDelivered: false,
         awaitingOverviewConsent: false,
+        readinessLock: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -581,6 +708,19 @@ Keep it brief and conversational.`;
         console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
+      // RULE A — Readiness Lock Detection
+      const readinessSignals = computeReadinessLock(messages, stateData.readinessLock);
+      if (readinessSignals.readinessLock && !stateData.readinessLock) {
+        console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
+        stateData.readinessLock = true;
+      }
+      
+      // If readiness_lock = TRUE, override state instruction with lane presentation
+      if (stateData.readinessLock) {
+        stateInstruction = READINESS_LOCK_INSTRUCTION;
+        console.log(`[READINESS LOCK] Active - enforcing lane presentation`);
+      }
+
       // Persist authoritative state and messages server-side (with LRU eviction if needed)
       const updatedMessages = messages.map((m: { role: string; content: string }) => ({
         role: m.role as "user" | "assistant",
@@ -659,9 +799,18 @@ Keep it brief and conversational.`;
         }
       }
       
-      // Apply NO SILENCE RULE safety net (except for EXIT state and overview generation)
-      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted) {
+      // Apply NO SILENCE RULE safety net (except for EXIT state, overview generation, and readiness lock)
+      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted && !stateData.readinessLock) {
         content = ensureNoSilence(content);
+      }
+
+      // RULE A Violation Detection (logging only when readiness_lock = TRUE)
+      if (stateData.readinessLock) {
+        const violation = detectRuleAViolation(content);
+        if (violation.isViolation) {
+          const lastUserMsg = lastUserMessage?.content || "";
+          console.log(`[RULE_A_VIOLATION] timestamp=${new Date().toISOString()} conversationId=${conversationId} lastUserMessage="${lastUserMsg.slice(0, 100)}" reasons=${violation.reasons.join(", ")} excerpt="${content.slice(0, 100)}..."`);
+        }
       }
 
       const delay = 900 + Math.random() * 900;

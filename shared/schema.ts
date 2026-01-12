@@ -27,6 +27,7 @@ export interface ConversationStateData {
   overviewAccepted: boolean;
   openingDelivered: boolean; // Sticky flag: opening contract sent only once
   awaitingOverviewConsent: boolean; // Consent gating: true after overview offer, false after accept/decline
+  readinessLock: boolean; // RULE A: When true, James must present lanes, no more clarification
 }
 
 export const users = pgTable("users", {

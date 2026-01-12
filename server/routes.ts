@@ -352,13 +352,13 @@ function detectCommercialPattern(content: string): boolean {
   return patterns.some((p) => p.test(content));
 }
 
-// RULE A — Readiness Lock Detection (v1.2)
+// RULE A — Readiness Lock Detection (v1.2 with Decay)
 // readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
 interface ReadinessSignals {
   clearPain: boolean;
   willingnessToPay: boolean;
   requestForSolution: boolean;
-  readinessLock: boolean;
+  shouldTrigger: boolean; // Whether to trigger readiness lock
 }
 
 function detectClearPain(content: string): boolean {
@@ -390,15 +390,56 @@ function detectRequestForSolution(content: string): boolean {
   return patterns.some((p) => p.test(content));
 }
 
-function computeReadinessLock(
-  messages: Array<{ role: string; content: string }>,
-  currentLock: boolean
-): ReadinessSignals {
-  // Once locked, stays locked (sticky)
-  if (currentLock) {
-    return { clearPain: true, willingnessToPay: true, requestForSolution: true, readinessLock: true };
-  }
+// De-escalation detection - user explicitly backing off
+function detectDeescalation(content: string): boolean {
+  const patterns = [
+    /\b(forget it|just browsing|ignore that|not looking to spend|leave it|not now|never mind)\b/i,
+    /\b(not ready|not interested|just asking|just curious|no thanks|maybe later)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+// Lane choice detection
+interface LaneChoice {
+  chosenLane: 2 | 3 | null;
+  isAmbiguous: boolean;
+}
+
+function detectLaneChoice(content: string): LaneChoice {
+  const lane2Patterns = [
+    /\blane 2\b/i,
+    /\bmentor\b/i,
+    /\b£27\b/,
+    /\b£67\b/,
+    /\bthinking\b.*\bhelp\b/i,
+  ];
+  const lane3Patterns = [
+    /\blane 3\b/i,
+    /\bdoing\b/i,
+    /\btradieconnect\b/i,
+    /\bexecution\b/i,
+    /\bbuild it\b/i,
+    /\bi want you to do it\b/i,
+    /\bbuild.*for me\b/i,
+    /\bdo it for me\b/i,
+    /\bwebsite.*system\b/i,
+    /\b£?2[,.]?000\b/i,
+    /\b2k\b/i,
+  ];
   
+  const lane2Match = lane2Patterns.some(p => p.test(content));
+  const lane3Match = lane3Patterns.some(p => p.test(content));
+  
+  if (lane2Match && !lane3Match) return { chosenLane: 2, isAmbiguous: false };
+  if (lane3Match && !lane2Match) return { chosenLane: 3, isAmbiguous: false };
+  if (lane2Match && lane3Match) return { chosenLane: null, isAmbiguous: true };
+  
+  return { chosenLane: null, isAmbiguous: false };
+}
+
+function computeReadinessSignals(
+  messages: Array<{ role: string; content: string }>
+): ReadinessSignals {
   // Analyze last 10 messages for context
   const recentMessages = messages.slice(-10);
   const combinedContent = recentMessages
@@ -411,12 +452,12 @@ function computeReadinessLock(
   const requestForSolution = detectRequestForSolution(combinedContent);
   
   // RULE A: readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
-  const readinessLock = clearPain && (willingnessToPay || requestForSolution);
+  const shouldTrigger = clearPain && (willingnessToPay || requestForSolution);
   
-  return { clearPain, willingnessToPay, requestForSolution, readinessLock };
+  return { clearPain, willingnessToPay, requestForSolution, shouldTrigger };
 }
 
-// READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE
+// READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
 const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE (RULE A v1.2)
 
 You MUST now present two lanes clearly and calmly with NO selling.
@@ -445,19 +486,113 @@ REQUIRED OUTPUT FORMAT:
 NO other questions. NO further discovery. NO free overview offers.
 Calm, direct, agency-preserving.`;
 
-// RULE A Violation Detection
+// OPERATOR ESCAPE HATCH - Fallback when uncertainty/errors during readiness
+const OPERATOR_ESCAPE_HATCH = `I can handle this in two lanes—Mentor (Lane 2) or Doing (Lane 3). Which do you want?`;
+
+// TradieConnect base URL (configurable)
+const TRADIECONNECT_BASE_URL = process.env.TRADIECONNECT_URL || "https://tradieconnect.com";
+
+// Lane 2 (Mentor) chosen - simple next step
+const LANE_2_CHOSEN_INSTRUCTION = `LANE 2 CHOSEN - MENTOR MODE
+
+The user has chosen Lane 2 (Mentor). They want ongoing thinking support at £27 or £67/month.
+Do NOT upsell. Do NOT offer Lane 3.
+
+REQUIRED OUTPUT:
+1) Acknowledge their choice briefly (1 sentence)
+2) Ask ONE relevant next question to begin the mentor relationship
+
+Example: "Good choice. What's the first thing you'd like to think through together?"
+
+Keep it simple, calm, and practical.`;
+
+// Lane 3 (Doing) chosen - TradieConnect hand-off with tiered disclosure
+function getLane3Instruction(tier: string, conversationId: string): string {
+  const handoffUrl = `${TRADIECONNECT_BASE_URL}/james-handoff?source=james&conversationId=${conversationId}&tier=${tier}`;
+  
+  if (tier === "PAID_67") {
+    // Concise, operational
+    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (PAID_67 tier)
+
+The user has chosen Lane 3 (Doing). They want the full execution path.
+
+REQUIRED OUTPUT:
+1) Acknowledge briefly
+2) Provide the link: ${handoffUrl}
+3) Ask ONE next-step question: "Intake now or book the setup call?"
+
+Keep it concise and operational. No selling.`;
+  } else if (tier === "PAID_27") {
+    // Slightly more detail
+    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (PAID_27 tier)
+
+The user has chosen Lane 3 (Doing). They want the full execution path.
+
+REQUIRED OUTPUT:
+1) Acknowledge their choice
+2) Brief explanation: what happens first + what to prepare (max 3 bullets)
+3) Provide the link: ${handoffUrl}
+4) Ask ONE next-step question: "Do you want to start with (a) a quick intake or (b) booking the first setup call?"
+
+No selling. Calm and practical.`;
+  } else {
+    // FREE or UNKNOWN - minimal framing
+    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (${tier} tier)
+
+The user has chosen Lane 3 (Doing). They want the full execution path.
+
+REQUIRED OUTPUT:
+1) Acknowledge briefly
+2) 1-2 sentence framing: TradieConnect is where execution happens - full website + booking + payment system built for you
+3) Provide the link: ${handoffUrl}
+4) Ask ONE next-step question: "Do you want to start with (a) a quick intake or (b) booking the first setup call?"
+
+No selling. Inform availability only.`;
+  }
+}
+
+// RULE A Violation Detection (v1.2 - interrogative sentence counting)
 interface ViolationResult {
   isViolation: boolean;
   reasons: string[];
 }
 
+// Count distinct interrogative sentences directed at the user
+function countInterrogativeSentences(response: string): number {
+  // Split into sentences (roughly)
+  const sentences = response.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  
+  let interrogativeCount = 0;
+  
+  // The allowed question pattern (lane choice)
+  const allowedLaneQuestion = /which lane|lane 2.*or.*lane 3|mentor.*or.*doing/i;
+  
+  for (const sentence of sentences) {
+    const trimmed = sentence.trim();
+    
+    // Check if it's a question (ends with ? in original or has interrogative structure)
+    const isQuestion = response.includes(trimmed + "?") || 
+      /^(what|which|how|when|where|why|can you|are you|do you|would you|could you|will you|have you)/i.test(trimmed);
+    
+    if (isQuestion) {
+      // Skip if it matches the allowed lane choice question
+      if (allowedLaneQuestion.test(trimmed)) {
+        continue;
+      }
+      interrogativeCount++;
+    }
+  }
+  
+  return interrogativeCount;
+}
+
 function detectRuleAViolation(response: string): ViolationResult {
   const reasons: string[] = [];
   
-  // Count question marks
-  const questionCount = (response.match(/\?/g) || []).length;
-  if (questionCount > 1) {
-    reasons.push(`Multiple questions (${questionCount})`);
+  // Count interrogative sentences (not just question marks)
+  const interrogativeCount = countInterrogativeSentences(response);
+  if (interrogativeCount > 1) {
+    reasons.push(`Multiple interrogative sentences (${interrogativeCount})`);
   }
   
   // Free overview/report offers
@@ -625,6 +760,9 @@ export async function registerRoutes(
         openingDelivered: false,
         awaitingOverviewConsent: false,
         readinessLock: false,
+        readinessLockTurnsRemaining: 0,
+        chosenLane: null,
+        userExperienceTier: "UNKNOWN",
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -708,17 +846,58 @@ Keep it brief and conversational.`;
         console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
-      // RULE A — Readiness Lock Detection
-      const readinessSignals = computeReadinessLock(messages, stateData.readinessLock);
-      if (readinessSignals.readinessLock && !stateData.readinessLock) {
-        console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
-        stateData.readinessLock = true;
+      // RULE A — Readiness Lock Detection (v1.2 with Decay)
+      const userContentForReadiness = lastUserMessage?.content || "";
+      
+      // Step 1: Check for de-escalation (drops lock immediately)
+      if (stateData.readinessLock && detectDeescalation(userContentForReadiness)) {
+        console.log(`[READINESS LOCK] DE-ESCALATION detected - dropping lock`);
+        stateData.readinessLock = false;
+        stateData.readinessLockTurnsRemaining = 0;
       }
       
-      // If readiness_lock = TRUE, override state instruction with lane presentation
-      if (stateData.readinessLock) {
-        stateInstruction = READINESS_LOCK_INSTRUCTION;
-        console.log(`[READINESS LOCK] Active - enforcing lane presentation`);
+      // Step 2: Check for lane choice (resolves lock)
+      if (stateData.readinessLock && stateData.chosenLane === null) {
+        const laneChoice = detectLaneChoice(userContentForReadiness);
+        if (laneChoice.chosenLane !== null) {
+          stateData.chosenLane = laneChoice.chosenLane;
+          stateData.readinessLock = false;
+          stateData.readinessLockTurnsRemaining = 0;
+          console.log(`[READINESS LOCK] Lane ${laneChoice.chosenLane} chosen - lock resolved`);
+        } else if (laneChoice.isAmbiguous) {
+          console.log(`[READINESS LOCK] Ambiguous lane choice - will ask clarifier`);
+        }
+      }
+      
+      // Step 3: Check for new readiness trigger (if not already locked)
+      if (!stateData.readinessLock && stateData.chosenLane === null) {
+        const readinessSignals = computeReadinessSignals(messages);
+        if (readinessSignals.shouldTrigger) {
+          console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
+          stateData.readinessLock = true;
+          stateData.readinessLockTurnsRemaining = 3;
+        }
+      }
+      
+      // Step 4: Determine instruction based on lock/lane state
+      if (stateData.chosenLane === 2) {
+        // Lane 2 chosen - Mentor mode
+        stateInstruction = LANE_2_CHOSEN_INSTRUCTION;
+        console.log(`[LANE 2] Mentor mode active`);
+      } else if (stateData.chosenLane === 3) {
+        // Lane 3 chosen - TradieConnect hand-off
+        stateInstruction = getLane3Instruction(stateData.userExperienceTier, conversationId);
+        console.log(`[LANE 3] TradieConnect hand-off (tier=${stateData.userExperienceTier})`);
+      } else if (stateData.readinessLock) {
+        // Lock active, no lane chosen yet
+        const laneChoice = detectLaneChoice(userContentForReadiness);
+        if (laneChoice.isAmbiguous) {
+          // Ambiguous choice - single clarifier
+          stateInstruction = `AMBIGUOUS LANE CHOICE\n\nThe user mentioned both lanes. Ask ONE simple clarifying question:\n"Do you want Mentor (Lane 2) or Doing (Lane 3)?"`;
+        } else {
+          stateInstruction = READINESS_LOCK_INSTRUCTION;
+        }
+        console.log(`[READINESS LOCK] Active (turns remaining: ${stateData.readinessLockTurnsRemaining}) - enforcing lane presentation`);
       }
 
       // Persist authoritative state and messages server-side (with LRU eviction if needed)
@@ -799,17 +978,30 @@ Keep it brief and conversational.`;
         }
       }
       
-      // Apply NO SILENCE RULE safety net (except for EXIT state, overview generation, and readiness lock)
-      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted && !stateData.readinessLock) {
+      // Apply NO SILENCE RULE safety net (except for EXIT state, overview generation, readiness lock, or chosen lane)
+      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted && !stateData.readinessLock && stateData.chosenLane === null) {
         content = ensureNoSilence(content);
       }
 
-      // RULE A Violation Detection (logging only when readiness_lock = TRUE)
-      if (stateData.readinessLock) {
+      // RULE A Violation Detection (logging only when readiness_lock = TRUE and chosenLane = null)
+      if (stateData.readinessLock && stateData.chosenLane === null) {
         const violation = detectRuleAViolation(content);
         if (violation.isViolation) {
           const lastUserMsg = lastUserMessage?.content || "";
           console.log(`[RULE_A_VIOLATION] timestamp=${new Date().toISOString()} conversationId=${conversationId} lastUserMessage="${lastUserMsg.slice(0, 100)}" reasons=${violation.reasons.join(", ")} excerpt="${content.slice(0, 100)}..."`);
+          // Apply escape hatch on violation
+          content = OPERATOR_ESCAPE_HATCH;
+          console.log(`[RULE_A_VIOLATION] Applied escape hatch`);
+        }
+      }
+      
+      // Decay logic: decrement turns remaining at end of each assistant turn (if lock active and no lane chosen)
+      if (stateData.readinessLock && stateData.chosenLane === null && stateData.readinessLockTurnsRemaining > 0) {
+        stateData.readinessLockTurnsRemaining -= 1;
+        console.log(`[READINESS LOCK] Decay: turns remaining = ${stateData.readinessLockTurnsRemaining}`);
+        if (stateData.readinessLockTurnsRemaining <= 0) {
+          stateData.readinessLock = false;
+          console.log(`[READINESS LOCK] Expired - returning to normal mode`);
         }
       }
 

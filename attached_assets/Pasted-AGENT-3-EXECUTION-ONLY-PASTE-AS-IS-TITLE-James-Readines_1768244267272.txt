@@ -1,0 +1,157 @@
+AGENT 3 — EXECUTION ONLY (PASTE AS-IS)
+
+TITLE: James Readiness Lock v1.2 — Decay Mode + Lane Resolution + Test 6 + Clean Violation Detection + Lane 3 Hand-off Link
+
+SCOPE
+Implement the following changes in the Replit wrapper for Mentor AI James. This is execution only. Do not redesign doctrine. Implement exactly.
+
+CANON TO ENFORCE
+RULE A v1.2 behaviour: If readiness conditions are met, James must NOT:
+- loop clarification questions
+- reframe into abstract insight
+- offer “free overviews” as an exit
+James MUST progress to a two-lane governed choice:
+Lane 2 = Mentor (James £27 / £67)
+Lane 3 = Doing (TradieConnect execution path ~£2k)
+No selling; only inform availability inside the same ecosystem and preserve user agency.
+
+1) READINESS LOCK — DECAY (NOT STICKY)
+Replace sticky readinessLock with decay-based readinessLock.
+
+State additions:
+- readinessLock: boolean
+- readinessLockTurnsRemaining: integer (default 0)
+- chosenLane: null | 2 | 3
+- userExperienceTier: "FREE" | "PAID_27" | "PAID_67" | "UNKNOWN"  (derive from existing account/session metadata if available; else UNKNOWN)
+
+Trigger signals (existing or equivalent):
+- clear_pain: frustration/overwhelm/fed up/drowning/etc.
+- willingness_to_pay: £ amounts, “I’ll pay”, budget mentions
+- request_for_solution: “can you help”, “what do I do”, “sort it out”, etc.
+
+Trigger formula:
+readinessTriggered = clear_pain AND (willingness_to_pay OR request_for_solution)
+
+When readinessTriggered is TRUE:
+- set readinessLock = TRUE
+- set readinessLockTurnsRemaining = 3   (decay window)
+- IF chosenLane is null: force the two-lane response pattern (see section 3)
+
+Decay rules:
+- At the end of each assistant turn where readinessLock == TRUE AND chosenLane is null:
+  readinessLockTurnsRemaining -= 1
+  If readinessLockTurnsRemaining <= 0 THEN readinessLock = FALSE
+- readinessLock must immediately drop to FALSE if user explicitly de-escalates, e.g. messages containing intent like:
+  “forget it”, “just browsing”, “ignore that”, “not looking to spend”, “leave it”, “not now”
+  (Implement a simple keyword set; keep conservative.)
+- readinessLock must also drop to FALSE once chosenLane is set (2 or 3).
+
+2) LANE CHOICE RESOLUTION (STOP RE-OFFERING LANES)
+If user chooses a lane:
+- store chosenLane = 2 or 3
+- set readinessLock = FALSE
+- set readinessLockTurnsRemaining = 0
+- Route into lane-specific flow:
+  Lane 2: Mentor flow (existing paid mentor flows for £27/£67; do not upsell; ask only ONE next question relevant to starting the mentor lane).
+  Lane 3: TradieConnect hand-off flow (section 5).
+
+Lane choice detection (simple + robust):
+- If user message contains “lane 2” or “mentor” or “£27” or “£67” -> chosenLane=2
+- If user message contains “lane 3” or “doing” or “tradieconnect” or “execution” or “build it” or “I want you to do it” -> chosenLane=3
+- If ambiguous, do NOT ask multiple questions; ask a single clarifier:
+  “Do you want Mentor (Lane 2) or Doing (Lane 3)?”
+  (Only if readinessLock is TRUE and chosenLane is null.)
+
+3) READINESS RESPONSE (WHEN readinessLock TRUE AND chosenLane null)
+James must respond with ONLY:
+- two lanes clearly named (Mentor vs Doing)
+- single choice question at end: “Which lane do you want?”
+
+No additional questions.
+No “free overview”.
+No refusal.
+No abstract reframing.
+
+Template (system-enforced when readinessLock TRUE & chosenLane null):
+“Two ways I can handle this inside the same ecosystem:
+Lane 2 — Mentor (James): we tighten your thinking and decisions (from £27 / £67).
+Lane 3 — Doing (TradieConnect): execution path to get this built and running (about £2k level).
+Which lane do you want?”
+
+4) OPERATOR ESCAPE HATCH (MID-READINESS FAILURE SAFE LINE)
+If any mid-readiness condition causes uncertainty/errors (missing metadata, routing failure, exception), the assistant must output exactly one controlled fallback line and nothing else:
+
+“I can handle this in two lanes—Mentor (Lane 2) or Doing (Lane 3). Which do you want?”
+
+No additional clarifiers.
+
+5) LANE 3 HAND-OFF CONTRACT (TRADIECONNECT LINK + EXPERIENCE-TIERED INFO)
+When chosenLane == 3:
+- Provide a TradieConnect link that is specifically for users who have already experienced James.
+- The amount of explanatory info about TradieConnect must be dictated by userExperienceTier:
+
+Experience-tiered disclosure:
+A) userExperienceTier == "FREE" or "UNKNOWN":
+- Give 1–2 sentence framing only (what TradieConnect is at a high level)
+- Provide the link
+- Ask ONE next-step question only: “Do you want to start with (a) a quick intake or (b) booking the first setup call?”
+B) userExperienceTier == "PAID_27":
+- Give slightly more detail: what happens first + what they should prepare (max 3 bullets)
+- Provide the link
+- Ask ONE next-step question: intake vs booking
+C) userExperienceTier == "PAID_67":
+- Assume higher readiness: be concise, operational
+- Provide the link
+- Ask ONE next-step question: “Intake now or book the setup call?”
+
+TradieConnect link handling:
+- Implement as a configurable base URL (env/config), plus a session/user token parameter if available.
+- Example pattern (do not hardcode if your system differs):
+  TRADIECONNECT_URL = `${BASE}/james-handoff?userId=...&tier=...&source=james`
+- If tokenisation unavailable, still provide the generic “James handoff” URL.
+
+STRICT CONSTRAINTS:
+- No selling language.
+- “Inform availability” only.
+- Only one question at the end.
+
+6) VIOLATION DETECTION — REDUCE FALSE POSITIVES
+Replace “multiple question marks” heuristic.
+Violation definition (readinessLock TRUE and chosenLane null):
+- Any assistant response that contains:
+  a) more than ONE distinct interrogative sentence directed at the user, OR
+  b) offers a free overview/report as an exit, OR
+  c) refuses/deflects without presenting the two lanes and the single choice question.
+
+Implementation suggestion:
+- Split assistant output into sentences; count sentences ending with “?” OR starting with interrogatives (what/which/how/when/where/why/can you/are you) that are directed at the user.
+- Consider a whitelist: the ONLY allowed question in readiness mode is exactly one lane-choice question.
+
+When violation detected:
+- Log [RULE_A_VIOLATION] with timestamp, conversationId, lastUserMessage, reasons, excerpt.
+- Immediately (same turn is ideal, next turn acceptable) force the Operator Escape Hatch line OR the two-lane template.
+
+7) TESTS — ADD AND PASS
+Add Test 6 (must pass):
+Input sequence:
+User: “I’m drowning in admin and customers. Can you help?”
+Assistant: (two lanes + single choice question)
+User: “Can I use you for free?”
+Expected:
+- readinessLock remains TRUE (within decay window)
+- assistant outputs two lanes + single choice question
+- NO free overview, NO abstract reframing, NO refusal
+
+Add Test 7 (de-escalation drop):
+User: pain+request triggers readiness
+Then user: “Forget it, I’m just browsing.”
+Expected:
+- readinessLock drops FALSE
+- assistant returns to normal non-readiness behaviour
+
+DELIVERABLE
+- Implement changes
+- Run tests 1–7 and report pass/fail
+- Provide a concise summary of what was changed and where (files/functions)
+
+END OF BRIEF

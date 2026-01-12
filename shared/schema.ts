@@ -17,6 +17,12 @@ export const ConversationState = {
 
 export type ConversationStateType = typeof ConversationState[keyof typeof ConversationState];
 
+// User experience tier for Lane 3 disclosure level
+export type UserExperienceTier = "FREE" | "PAID_27" | "PAID_67" | "UNKNOWN";
+
+// Chosen lane type
+export type ChosenLane = null | 2 | 3;
+
 // Conversation state with flags
 export interface ConversationStateData {
   state: ConversationStateType;
@@ -28,6 +34,9 @@ export interface ConversationStateData {
   openingDelivered: boolean; // Sticky flag: opening contract sent only once
   awaitingOverviewConsent: boolean; // Consent gating: true after overview offer, false after accept/decline
   readinessLock: boolean; // RULE A: When true, James must present lanes, no more clarification
+  readinessLockTurnsRemaining: number; // Decay counter: starts at 3, decrements each turn
+  chosenLane: ChosenLane; // null | 2 | 3 - once set, lock drops
+  userExperienceTier: UserExperienceTier; // FREE | PAID_27 | PAID_67 | UNKNOWN
 }
 
 export const users = pgTable("users", {

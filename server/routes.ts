@@ -848,12 +848,14 @@ Keep it brief and conversational.`;
 
       // RULE A — Readiness Lock Detection (v1.2 with Decay)
       const userContentForReadiness = lastUserMessage?.content || "";
+      let deescalatedThisTurn = false;
       
       // Step 1: Check for de-escalation (drops lock immediately)
       if (stateData.readinessLock && detectDeescalation(userContentForReadiness)) {
         console.log(`[READINESS LOCK] DE-ESCALATION detected - dropping lock`);
         stateData.readinessLock = false;
         stateData.readinessLockTurnsRemaining = 0;
+        deescalatedThisTurn = true; // Prevent re-triggering on same turn
       }
       
       // Step 2: Check for lane choice (resolves lock)
@@ -869,8 +871,8 @@ Keep it brief and conversational.`;
         }
       }
       
-      // Step 3: Check for new readiness trigger (if not already locked)
-      if (!stateData.readinessLock && stateData.chosenLane === null) {
+      // Step 3: Check for new readiness trigger (if not already locked and didn't just de-escalate)
+      if (!stateData.readinessLock && stateData.chosenLane === null && !deescalatedThisTurn) {
         const readinessSignals = computeReadinessSignals(messages);
         if (readinessSignals.shouldTrigger) {
           console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);

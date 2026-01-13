@@ -33,10 +33,10 @@ export interface ConversationStateData {
   overviewAccepted: boolean;
   openingDelivered: boolean; // Sticky flag: opening contract sent only once
   awaitingOverviewConsent: boolean; // Consent gating: true after overview offer, false after accept/decline
-  readinessLock: boolean; // RULE A: When true, James must present lanes, no more clarification
-  readinessLockTurnsRemaining: number; // Decay counter: starts at 3, decrements each turn
+  readinessLock: boolean; // RULE A v1.3: When true, James must present lanes. Stays until lane choice or de-escalation.
   chosenLane: ChosenLane; // null | 2 | 3 - once set, lock drops
   userExperienceTier: UserExperienceTier; // FREE | PAID_27 | PAID_67 | UNKNOWN
+  readinessTriggeredAtTurn: number | null; // Turn index when readiness first triggered (for late-readiness interrupt)
 }
 
 export const users = pgTable("users", {

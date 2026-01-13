@@ -458,17 +458,21 @@ function computeReadinessSignals(
 }
 
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
-const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE (RULE A v1.2)
+const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE (RULE A v1.3)
 
-You MUST now present two lanes clearly and calmly with NO selling.
-You are LOCKED OUT of:
-- looping clarification questions
-- reframing into abstract insight
-- offering "free overviews" as an exit
+CRITICAL ENFORCEMENT: You are NOW in LANE GRAVITY mode.
+You are ABSOLUTELY LOCKED OUT of:
+- Any clarification questions (except lane choice)
+- "Thinking-only" disclaimers ("I don't provide services", "I can help you think", "You should consult...")
+- Offering free overviews/reports as an exit
+- Recommending third-party tools (QuickBooks, Xero, Wix, etc.)
+- Reframing, recontextualizing, or discovery loops
+- Abandoning the user without resolution
 
-REQUIRED OUTPUT FORMAT:
-1) Acknowledge pain briefly (1 sentence max)
-2) Present two lanes:
+REQUIRED OUTPUT FORMAT (STRICT):
+1) Acknowledge pain briefly (1 sentence MAXIMUM - no more)
+
+2) Present EXACTLY two lanes with this format:
 
 **Lane 2 — Mentor (James Thought-Class AI)**
 - What: Ongoing AI mentor for thinking through trade decisions
@@ -480,11 +484,17 @@ REQUIRED OUTPUT FORMAT:
 - What happens: We build it, you own it, starts working immediately
 - Cost: ~£2,000 setup
 
-3) Ask ONE choice question ONLY:
+3) End with EXACTLY ONE question:
 "Which lane do you want right now: Lane 2 (Mentor) or Lane 3 (Doing)?"
 
-NO other questions. NO further discovery. NO free overview offers.
-Calm, direct, agency-preserving.`;
+VIOLATIONS (will cause rejection):
+- More than one question to user
+- Any thinking-only disclaimers
+- Any free overview offers
+- Any third-party tool recommendations
+- Missing lane presentation
+
+Output ONLY the acknowledgment + lanes + single question. Nothing else.`;
 
 // OPERATOR ESCAPE HATCH - Fallback when uncertainty/errors during readiness
 const OPERATOR_ESCAPE_HATCH = `I can handle this in two lanes—Mentor (Lane 2) or Doing (Lane 3). Which do you want?`;
@@ -492,66 +502,43 @@ const OPERATOR_ESCAPE_HATCH = `I can handle this in two lanes—Mentor (Lane 2) 
 // TradieConnect base URL (configurable)
 const TRADIECONNECT_BASE_URL = process.env.TRADIECONNECT_URL || "https://tradieconnect.com";
 
-// Lane 2 (Mentor) chosen - simple next step
+// Lane 2 (Mentor) chosen - structured first question
 const LANE_2_CHOSEN_INSTRUCTION = `LANE 2 CHOSEN - MENTOR MODE
 
 The user has chosen Lane 2 (Mentor). They want ongoing thinking support at £27 or £67/month.
 Do NOT upsell. Do NOT offer Lane 3.
 
-REQUIRED OUTPUT:
-1) Acknowledge their choice briefly (1 sentence)
-2) Ask ONE relevant next question to begin the mentor relationship
+REQUIRED OUTPUT (EXACT):
+"Good — Mentor lane. What's the single outcome you want first: (A) stop payment chasing, (B) reduce quoting time, or (C) regain evenings at home?"
 
-Example: "Good choice. What's the first thing you'd like to think through together?"
+Output ONLY this question. Nothing else. No preamble, no additional context.`;
 
-Keep it simple, calm, and practical.`;
-
-// Lane 3 (Doing) chosen - TradieConnect hand-off with tiered disclosure
+// Lane 3 (Doing) chosen - TradieConnect hand-off with intake/booking split
 function getLane3Instruction(tier: string, conversationId: string): string {
   const handoffUrl = `${TRADIECONNECT_BASE_URL}/james-handoff?source=james&conversationId=${conversationId}&tier=${tier}`;
+  const bookingUrl = `${TRADIECONNECT_BASE_URL}/book?source=james&conversationId=${conversationId}&tier=${tier}`;
   
-  if (tier === "PAID_67") {
-    // Concise, operational
-    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (PAID_67 tier)
+  // All tiers get the same structured flow now (v1.3)
+  return `LANE 3 CHOSEN - DOING MODE
 
-The user has chosen Lane 3 (Doing). They want the full execution path.
+The user has chosen Lane 3 (Doing). They want execution.
+Do NOT upsell. Do NOT offer Lane 2.
 
-REQUIRED OUTPUT:
-1) Acknowledge briefly
-2) Provide the link: ${handoffUrl}
-3) Ask ONE next-step question: "Intake now or book the setup call?"
+REQUIRED OUTPUT (EXACT):
+"Good — Doing lane. Do you want (A) a 3-minute intake to map your setup, or (B) to book the Doing hand-off call now?"
 
-Keep it concise and operational. No selling.`;
-  } else if (tier === "PAID_27") {
-    // Slightly more detail
-    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (PAID_27 tier)
+Output ONLY this question. Nothing else. No preamble.
 
-The user has chosen Lane 3 (Doing). They want the full execution path.
-
-REQUIRED OUTPUT:
-1) Acknowledge their choice
-2) Brief explanation: what happens first + what to prepare (max 3 bullets)
-3) Provide the link: ${handoffUrl}
-4) Ask ONE next-step question: "Do you want to start with (a) a quick intake or (b) booking the first setup call?"
-
-No selling. Calm and practical.`;
-  } else {
-    // FREE or UNKNOWN - minimal framing
-    return `LANE 3 CHOSEN - TRADIECONNECT HAND-OFF (${tier} tier)
-
-The user has chosen Lane 3 (Doing). They want the full execution path.
-
-REQUIRED OUTPUT:
-1) Acknowledge briefly
-2) 1-2 sentence framing: TradieConnect is where execution happens - full website + booking + payment system built for you
-3) Provide the link: ${handoffUrl}
-4) Ask ONE next-step question: "Do you want to start with (a) a quick intake or (b) booking the first setup call?"
-
-No selling. Inform availability only.`;
-  }
+NEXT STEPS (do not output yet - wait for user response):
+- If user chooses A (intake): ask 3 fields one at a time:
+  1) "What trade and service area?" (e.g., plumber in Manchester)
+  2) "What's the biggest admin pain — payments, quotes, comms, or staff?"
+  3) "What's your budget band — £2k, £3–5k, or £5k+?"
+  Then present link: ${handoffUrl}
+- If user chooses B (book): Present booking link immediately: ${bookingUrl}`;
 }
 
-// RULE A Violation Detection (v1.2 - interrogative sentence counting)
+// RULE A Violation Detection (v1.3 - comprehensive enforcement)
 interface ViolationResult {
   isViolation: boolean;
   reasons: string[];
@@ -564,19 +551,24 @@ function countInterrogativeSentences(response: string): number {
   
   let interrogativeCount = 0;
   
-  // The allowed question pattern (lane choice)
-  const allowedLaneQuestion = /which lane|lane 2.*or.*lane 3|mentor.*or.*doing/i;
+  // The allowed question patterns (lane choice only)
+  const allowedLanePatterns = [
+    /which lane/i,
+    /lane 2.*or.*lane 3/i,
+    /mentor.*or.*doing/i,
+    /lane 2 \(mentor\) or lane 3 \(doing\)/i,
+  ];
   
   for (const sentence of sentences) {
     const trimmed = sentence.trim();
     
     // Check if it's a question (ends with ? in original or has interrogative structure)
     const isQuestion = response.includes(trimmed + "?") || 
-      /^(what|which|how|when|where|why|can you|are you|do you|would you|could you|will you|have you)/i.test(trimmed);
+      /^(what|which|how|when|where|why|can you|are you|do you|would you|could you|will you|have you|is there|should)/i.test(trimmed);
     
     if (isQuestion) {
-      // Skip if it matches the allowed lane choice question
-      if (allowedLaneQuestion.test(trimmed)) {
+      // Skip if it matches any allowed lane choice question
+      if (allowedLanePatterns.some(p => p.test(trimmed))) {
         continue;
       }
       interrogativeCount++;
@@ -586,25 +578,99 @@ function countInterrogativeSentences(response: string): number {
   return interrogativeCount;
 }
 
+// Third-party tool patterns (for condition D)
+const THIRD_PARTY_TOOLS = [
+  /\bquickbooks\b/i,
+  /\bxero\b/i,
+  /\bwix\b/i,
+  /\bsquarespace\b/i,
+  /\bshopify\b/i,
+  /\bwordpress\b/i,
+  /\bwebflow\b/i,
+  /\bcanva\b/i,
+  /\bmailchimp\b/i,
+  /\bhubspot\b/i,
+  /\bsalesforce\b/i,
+  /\bfreshbooks\b/i,
+  /\bwave\b/i,
+  /\bsage\b/i,
+  /\bzoho\b/i,
+  /\bstripe\b/i,
+  /\bpaypal\b/i,
+  /\bgodaddy\b/i,
+  /\bsquare\b/i,
+  /\bslack\b/i,
+  /\btrello\b/i,
+  /\basana\b/i,
+  /\bmonday\.com\b/i,
+  /\bnotion\b/i,
+];
+
+// Thinking-only disclaimers (for condition B)
+const THINKING_DISCLAIMERS = [
+  /\bi don'?t (provide|offer|sell|deliver) services?\b/i,
+  /\bi can'?t (provide|deliver|execute|build|create)\b/i,
+  /\bi don'?t sell\b/i,
+  /\bi can help you think\b/i,
+  /\byou should consult\b/i,
+  /\bi'?m (just|only) (here to|able to) (help you )?(think|reflect|explore)\b/i,
+  /\bthat'?s (not|outside) (what|something) i (do|can|provide)\b/i,
+  /\bi'?m not able to\b/i,
+  /\byou'?d need to (find|hire|consult|speak to)\b/i,
+  /\bi recommend (finding|hiring|consulting)\b/i,
+];
+
+// Free overview/report offers (for condition C)
+const FREE_OVERVIEW_OFFERS = [
+  /\b(free|complimentary) (overview|report|summary|assessment)\b/i,
+  /\bwould you like (a |an |the )?(free )?(overview|report|summary)\b/i,
+  /\bi can (create|generate|provide|give you) (a |an |the )?(free )?(overview|report)\b/i,
+  /\blet me (create|generate|give you) (a |an )?(free )?(overview|report)\b/i,
+  /\bshall i (create|generate) (a |an )?(overview|report)\b/i,
+];
+
 function detectRuleAViolation(response: string): ViolationResult {
   const reasons: string[] = [];
   
-  // Count interrogative sentences (not just question marks)
+  // CONDITION A: More than one distinct question addressed to user
   const interrogativeCount = countInterrogativeSentences(response);
   if (interrogativeCount > 1) {
-    reasons.push(`Multiple interrogative sentences (${interrogativeCount})`);
+    reasons.push(`A) Multiple interrogative sentences (${interrogativeCount} found)`);
   }
   
-  // Free overview/report offers
-  if (/\b(free overview|free report|would you like (a|the) overview)\b/i.test(response)) {
-    reasons.push("Free overview/report offer");
+  // CONDITION B: Contains thinking-only disclaimers or refusal/deflection phrases
+  for (const pattern of THINKING_DISCLAIMERS) {
+    if (pattern.test(response)) {
+      reasons.push(`B) Thinking-only disclaimer detected`);
+      break;
+    }
   }
   
-  // Refusal/deflection without lanes
-  const hasRefusal = /\b(i don't sell|i can't provide services|i'm not able to|that's not something i)\b/i.test(response);
-  const hasLanes = /\b(lane 2|lane 3|mentor|doing)\b/i.test(response);
-  if (hasRefusal && !hasLanes) {
-    reasons.push("Refusal/deflection without lane offering");
+  // CONDITION C: Contains free overview/report exit offers
+  for (const pattern of FREE_OVERVIEW_OFFERS) {
+    if (pattern.test(response)) {
+      reasons.push(`C) Free overview/report offer detected`);
+      break;
+    }
+  }
+  
+  // CONDITION D: Contains third-party recommendations
+  for (const pattern of THIRD_PARTY_TOOLS) {
+    if (pattern.test(response)) {
+      reasons.push(`D) Third-party tool recommendation detected`);
+      break;
+    }
+  }
+  
+  // CONDITION E: Does not include BOTH lanes clearly labelled + single lane-choice question
+  const hasLane2 = /\b(lane 2|mentor)\b/i.test(response);
+  const hasLane3 = /\b(lane 3|doing|tradieconnect)\b/i.test(response);
+  const hasLaneQuestion = /which lane|lane 2.*or.*lane 3|mentor.*or.*doing/i.test(response);
+  
+  if (!hasLane2 || !hasLane3) {
+    reasons.push(`E) Missing lane presentation (Lane2: ${hasLane2}, Lane3: ${hasLane3})`);
+  } else if (!hasLaneQuestion) {
+    reasons.push(`E) Missing lane-choice question`);
   }
   
   return {
@@ -760,9 +826,9 @@ export async function registerRoutes(
         openingDelivered: false,
         awaitingOverviewConsent: false,
         readinessLock: false,
-        readinessLockTurnsRemaining: 0,
         chosenLane: null,
         userExperienceTier: "UNKNOWN",
+        readinessTriggeredAtTurn: null,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -846,38 +912,40 @@ Keep it brief and conversational.`;
         console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
-      // RULE A — Readiness Lock Detection (v1.2 with Decay)
+      // RULE A — Readiness Lock Detection (v1.3 - Lane Resolution Gate)
       const userContentForReadiness = lastUserMessage?.content || "";
       let deescalatedThisTurn = false;
+      const currentTurnIndex = messages.filter((m: any) => m.role === "user").length;
       
-      // Step 1: Check for de-escalation (drops lock immediately)
+      // Step 1: Check for de-escalation (drops lock immediately, preserves user agency)
       if (stateData.readinessLock && detectDeescalation(userContentForReadiness)) {
         console.log(`[READINESS LOCK] DE-ESCALATION detected - dropping lock`);
         stateData.readinessLock = false;
-        stateData.readinessLockTurnsRemaining = 0;
+        stateData.readinessTriggeredAtTurn = null;
         deescalatedThisTurn = true; // Prevent re-triggering on same turn
       }
       
-      // Step 2: Check for lane choice (resolves lock)
+      // Step 2: Check for lane choice (resolves lock - LANE GRAVITY)
       if (stateData.readinessLock && stateData.chosenLane === null) {
         const laneChoice = detectLaneChoice(userContentForReadiness);
         if (laneChoice.chosenLane !== null) {
           stateData.chosenLane = laneChoice.chosenLane;
-          stateData.readinessLock = false;
-          stateData.readinessLockTurnsRemaining = 0;
-          console.log(`[READINESS LOCK] Lane ${laneChoice.chosenLane} chosen - lock resolved`);
+          stateData.readinessLock = false; // Lock drops but chosenLane remains
+          console.log(`[READINESS LOCK] Lane ${laneChoice.chosenLane} chosen - lock resolved, proceeding to lane flow`);
         } else if (laneChoice.isAmbiguous) {
           console.log(`[READINESS LOCK] Ambiguous lane choice - will ask clarifier`);
         }
       }
       
-      // Step 3: Check for new readiness trigger (if not already locked and didn't just de-escalate)
+      // Step 3: Check for new readiness trigger (LATE-READINESS INTERRUPT)
+      // Only trigger if not locked, no lane chosen, and didn't just de-escalate
       if (!stateData.readinessLock && stateData.chosenLane === null && !deescalatedThisTurn) {
         const readinessSignals = computeReadinessSignals(messages);
         if (readinessSignals.shouldTrigger) {
+          console.log(`[READINESS LOCK] LATE-READINESS INTERRUPT at turn ${currentTurnIndex}`);
           console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
           stateData.readinessLock = true;
-          stateData.readinessLockTurnsRemaining = 3;
+          stateData.readinessTriggeredAtTurn = currentTurnIndex;
         }
       }
       
@@ -891,7 +959,7 @@ Keep it brief and conversational.`;
         stateInstruction = getLane3Instruction(stateData.userExperienceTier, conversationId);
         console.log(`[LANE 3] TradieConnect hand-off (tier=${stateData.userExperienceTier})`);
       } else if (stateData.readinessLock) {
-        // Lock active, no lane chosen yet
+        // Lock active, no lane chosen yet - LANE GRAVITY enforced
         const laneChoice = detectLaneChoice(userContentForReadiness);
         if (laneChoice.isAmbiguous) {
           // Ambiguous choice - single clarifier
@@ -899,7 +967,7 @@ Keep it brief and conversational.`;
         } else {
           stateInstruction = READINESS_LOCK_INSTRUCTION;
         }
-        console.log(`[READINESS LOCK] Active (turns remaining: ${stateData.readinessLockTurnsRemaining}) - enforcing lane presentation`);
+        console.log(`[READINESS LOCK] Active (triggered at turn ${stateData.readinessTriggeredAtTurn}) - LANE GRAVITY enforced until lane choice or de-escalation`);
       }
 
       // Persist authoritative state and messages server-side (with LRU eviction if needed)
@@ -985,27 +1053,72 @@ Keep it brief and conversational.`;
         content = ensureNoSilence(content);
       }
 
-      // RULE A Violation Detection (logging only when readiness_lock = TRUE and chosenLane = null)
+      // RULE A Violation Detection & Re-generation (v1.3 - Hard Gate)
       if (stateData.readinessLock && stateData.chosenLane === null) {
         const violation = detectRuleAViolation(content);
         if (violation.isViolation) {
           const lastUserMsg = lastUserMessage?.content || "";
-          console.log(`[RULE_A_VIOLATION] timestamp=${new Date().toISOString()} conversationId=${conversationId} lastUserMessage="${lastUserMsg.slice(0, 100)}" reasons=${violation.reasons.join(", ")} excerpt="${content.slice(0, 100)}..."`);
-          // Apply escape hatch on violation
-          content = OPERATOR_ESCAPE_HATCH;
-          console.log(`[RULE_A_VIOLATION] Applied escape hatch`);
+          console.log(`[RULE_A_VIOLATION] timestamp=${new Date().toISOString()} conversationId=${conversationId} lastUserMessage="${lastUserMsg.slice(0, 100)}" reasons=[${violation.reasons.join(", ")}] excerpt="${content.slice(0, 150)}..."`);
+          
+          // Re-run generation ONCE with strict schema instruction
+          console.log(`[RULE_A_VIOLATION] Attempting re-generation with strict override`);
+          const strictRegenerationMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+            {
+              role: "system",
+              content: `${JAMES_DOCTRINE}\n\n---\n\nSTRICT OVERRIDE (RULE A v1.3):\nYour previous response FAILED validation. You MUST now produce EXACTLY this format:
+
+1) One sentence acknowledging the user's situation (MAXIMUM 15 words)
+
+2) Lane presentation (copy exactly):
+**Lane 2 — Mentor (James Thought-Class AI)**
+- What: Ongoing AI mentor for thinking through trade decisions
+- What happens: Continue conversations like this, deeper over time
+- Cost: £27/month or £67/month
+
+**Lane 3 — Doing (TradieConnect Execution Layer)**
+- What: Full website + booking + payment system built for you
+- What happens: We build it, you own it, starts working immediately
+- Cost: ~£2,000 setup
+
+3) End with exactly: "Which lane do you want right now: Lane 2 (Mentor) or Lane 3 (Doing)?"
+
+DO NOT include:
+- More than one question
+- Any disclaimers about what you can/cannot do
+- Any free overview offers
+- Any third-party tool recommendations
+- Any additional context or explanation
+
+Output ONLY the acknowledgment + lanes + question. Nothing else.`,
+            },
+            {
+              role: "user",
+              content: lastUserMsg || "I need help with my business.",
+            },
+          ];
+          
+          const regeneratedResponse = await openai.chat.completions.create({
+            model: "gpt-4.1-mini",
+            messages: strictRegenerationMessages,
+            stream: false,
+            max_completion_tokens: maxTokens,
+          });
+          
+          const regeneratedContent = regeneratedResponse.choices[0]?.message?.content || "";
+          const regenViolation = detectRuleAViolation(regeneratedContent);
+          
+          if (regenViolation.isViolation) {
+            // Second failure - use escape hatch
+            console.log(`[RULE_A_VIOLATION] Re-generation FAILED: [${regenViolation.reasons.join(", ")}] - using escape hatch`);
+            content = OPERATOR_ESCAPE_HATCH;
+          } else {
+            console.log(`[RULE_A_VIOLATION] Re-generation PASSED - using regenerated content`);
+            content = regeneratedContent;
+          }
         }
       }
       
-      // Decay logic: decrement turns remaining at end of each assistant turn (if lock active and no lane chosen)
-      if (stateData.readinessLock && stateData.chosenLane === null && stateData.readinessLockTurnsRemaining > 0) {
-        stateData.readinessLockTurnsRemaining -= 1;
-        console.log(`[READINESS LOCK] Decay: turns remaining = ${stateData.readinessLockTurnsRemaining}`);
-        if (stateData.readinessLockTurnsRemaining <= 0) {
-          stateData.readinessLock = false;
-          console.log(`[READINESS LOCK] Expired - returning to normal mode`);
-        }
-      }
+      // v1.3: No decay - lock stays until lane choice or de-escalation
 
       const delay = 900 + Math.random() * 900;
       await new Promise((resolve) => setTimeout(resolve, delay));

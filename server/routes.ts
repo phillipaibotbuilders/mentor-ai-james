@@ -352,7 +352,8 @@ function detectCommercialPattern(content: string): boolean {
   return patterns.some((p) => p.test(content));
 }
 
-// RULE A — Readiness Lock Detection (v1.2 with Decay)
+// RULE A — The Readiness Lock (v1.2)
+// James Core Behaviour Doctrine — Readiness Response Pattern (v1.0)
 // readiness_lock = clear_pain AND (willingness_to_pay OR request_for_solution)
 interface ReadinessSignals {
   clearPain: boolean;
@@ -483,7 +484,7 @@ function computeReadinessSignals(
 }
 
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
-const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE (RULE A v1.3)
+const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE — RULE A — The Readiness Lock (v1.2)
 
 CRITICAL ENFORCEMENT: You are NOW in LANE GRAVITY mode.
 You are ABSOLUTELY LOCKED OUT of:
@@ -563,7 +564,7 @@ NEXT STEPS (do not output yet - wait for user response):
 - If user chooses B (book): Present booking link immediately: ${bookingUrl}`;
 }
 
-// RULE A Violation Detection (v1.3 - comprehensive enforcement)
+// RULE A — The Readiness Lock (v1.2) — Violation Detection
 interface ViolationResult {
   isViolation: boolean;
   reasons: string[];
@@ -937,7 +938,7 @@ Keep it brief and conversational.`;
         console.log(`[POST_OVERVIEW_QA] Continuing Q&A`);
       }
 
-      // RULE A — Readiness Lock Detection (v1.3 - Lane Resolution Gate)
+      // RULE A — The Readiness Lock (v1.2) — Lane Resolution Gate
       const userContentForReadiness = lastUserMessage?.content || "";
       let deescalatedThisTurn = false;
       const currentTurnIndex = messages.filter((m: any) => m.role === "user").length;
@@ -1078,7 +1079,7 @@ Keep it brief and conversational.`;
         content = ensureNoSilence(content);
       }
 
-      // RULE A Violation Detection & Re-generation (v1.3 - Hard Gate)
+      // RULE A — The Readiness Lock (v1.2) — Violation Detection & Re-generation
       if (stateData.readinessLock && stateData.chosenLane === null) {
         const violation = detectRuleAViolation(content);
         if (violation.isViolation) {
@@ -1090,7 +1091,7 @@ Keep it brief and conversational.`;
           const strictRegenerationMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
             {
               role: "system",
-              content: `${JAMES_DOCTRINE}\n\n---\n\nSTRICT OVERRIDE (RULE A v1.3):\nYour previous response FAILED validation. You MUST now produce EXACTLY this format:
+              content: `${JAMES_DOCTRINE}\n\n---\n\nSTRICT OVERRIDE — RULE A — The Readiness Lock (v1.2):\nYour previous response FAILED validation. You MUST now produce EXACTLY this format:
 
 1) One sentence acknowledging the user's situation (MAXIMUM 15 words)
 

@@ -43,11 +43,13 @@ Key routes:
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT
   - State persisted in frontend, sent with each request
   - Transitions detected via pattern matching on user messages (business facts, authority invitation, URLs, disengagement)
-- **Readiness Lock (RULE A v1.2)**: Decay-based buying intent detection
+- **RULE A — The Readiness Lock (v1.2)**: Lane-resolution gate buying intent detection
+  - James Core Behaviour Doctrine — Readiness Response Pattern (v1.0)
   - Triggers on pain + (willingness to pay OR request for solution)
-  - 3-turn decay counter (locks expire if not resolved)
+  - Lock persists until lane choice or de-escalation (no decay)
   - De-escalation detection ("forget it", "just browsing") drops lock immediately with same-turn guard
   - Lane choice detection: Lane 2 (Mentor £27/£67/month) vs Lane 3 (TradieConnect ~£2k execution)
+  - Violation detection logs [RULE_A_VIOLATION] with re-generation on failure
   - Experience-tiered TradieConnect hand-off with disclosure levels (FREE/PAID_27/PAID_67/UNKNOWN)
   - Violation detection uses interrogative sentence analysis with lane choice question whitelist
   - Operator escape hatch fallback applied on Rule A violations

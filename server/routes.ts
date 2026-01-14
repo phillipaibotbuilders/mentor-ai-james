@@ -367,18 +367,43 @@ function detectClearPain(content: string): boolean {
     /\b(taking the most|taking too much|losing|wasting|can't cope|struggling)\b/i,
     /\b(pressure|chaos|mess|disaster|nightmare|headache|pain)\b/i,
     /\b(lead leakage|admin overload|time loss|missed|losing customers?)\b/i,
+    /\bchasing\s+(bills?|money|payments?|invoices?)\b/i,
+    /\b(spending|wasting)\s+(all|my|too much)\s+(time|hours?|days?)\b/i,
     /all of it/i,
   ];
   return patterns.some((p) => p.test(content));
 }
 
 function detectWillingnessToPay(content: string): boolean {
-  const patterns = [
-    /\b(budget|spending|i'll pay|i will pay|i'd pay|i would pay|happy to pay|willing to pay)\b/i,
-    /\b(i have £|have \d+|got £|got \d+|can spend|what.?s? ?(it|this|the) cost|how much|what does it cost)\b/i,
-    /\b£\d+|\d+\s*(pounds?|quid|k)\b/i,
+  // Check for explicit negative indicators - if present with money, skip
+  const hasNegative = /\b(not worth|can't (spend|pay|afford)|won't (spend|pay)|don't want to (spend|pay)|too expensive|too much money)\b/i.test(content);
+  
+  // Positive willingness patterns (explicit intent)
+  const positivePatterns = [
+    /\b(i'll pay|i will pay|i'd pay|i would pay|happy to pay|willing to pay)\b/i,
+    /\b(i can spend|i could spend|i can pay|i could pay|i can justify|i could justify)\b/i,
+    /\b(can justify|could justify)\s+(spending|paying)\b/i,
+    /\b(worth|is worth)\s+\d+\s*(pounds?|quid|k|grand)\b/i,  // "is worth 5 grand" (positive valuation)
   ];
-  return patterns.some((p) => p.test(content));
+  
+  // Money mention patterns (neutral - need context)
+  const moneyPatterns = [
+    /\b(budget|i have £|have \d+|got £|got \d+)\b/i,
+    /\b(what.?s? ?(it|this|the) cost|how much|what does it cost)\b/i,
+    /\b£\d+|\d+\s*(pounds?|quid|k|grand)\b/i,
+  ];
+  
+  // If explicit positive willingness, return true
+  if (positivePatterns.some(p => p.test(content))) {
+    return true;
+  }
+  
+  // If money mentioned without negative context, return true
+  if (moneyPatterns.some(p => p.test(content)) && !hasNegative) {
+    return true;
+  }
+  
+  return false;
 }
 
 function detectRequestForSolution(content: string): boolean {

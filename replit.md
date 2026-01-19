@@ -38,6 +38,9 @@ Key routes:
 - **Provider**: OpenAI API via Replit AI Integrations
 - **Configuration**: Server-side API key stored in environment variables (`AI_INTEGRATIONS_OPENAI_API_KEY`)
 - **System Prompt**: Master James Doctrine loaded from `james_doctrine.txt` + state-specific instructions
+- **Role & Platform Awareness**: James as trader's mentor with explicit loyalty to trader over platform
+  - TradieConnect awareness is limited and pull-only (never pushed)
+  - Conflict rule: trader wellbeing > platform convenience
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT

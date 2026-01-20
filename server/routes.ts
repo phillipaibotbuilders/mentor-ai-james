@@ -524,15 +524,11 @@ If memory over time matters to you, there is a paid version of me designed for t
 // Used ONLY when: eligibility TRUE + invitational phrase accepted by user
 const PAID_VERSION_CAPABILITY_PAYLOAD = `The paid version of me includes:
 
-• Continuity between conversations — I remember what we discussed
+• Continuity between conversations — I can retain context from previous discussions
 • A private conversation history you can revisit
 • The ability to track multiple projects or priorities over time
 • Responses tailored to your specific business context
 • Direct access via a dedicated link (no public queue)
-
-Two tiers exist:
-• Mentor (monthly) — ongoing access with conversation memory
-• Mentor Plus (monthly) — includes priority response times
 
 That is what the paid version adds. You decide whether any of it is relevant to your situation.`;
 

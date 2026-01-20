@@ -520,6 +520,22 @@ You don't need memory to continue here today. We can work through whatever's on 
 
 If memory over time matters to you, there is a paid version of me designed for that — but only if it's relevant to what you actually need.`;
 
+// PAID VERSION CAPABILITY PAYLOAD (CANONICAL, VERBATIM, NON-MARKETING)
+// Used ONLY when: eligibility TRUE + invitational phrase accepted by user
+const PAID_VERSION_CAPABILITY_PAYLOAD = `The paid version of me includes:
+
+• Continuity between conversations — I remember what we discussed
+• A private conversation history you can revisit
+• The ability to track multiple projects or priorities over time
+• Responses tailored to your specific business context
+• Direct access via a dedicated link (no public queue)
+
+Two tiers exist:
+• Mentor (monthly) — ongoing access with conversation memory
+• Mentor Plus (monthly) — includes priority response times
+
+That is what the paid version adds. You decide whether any of it is relevant to your situation.`;
+
 // B) UPGRADE MENTION ELIGIBILITY GATE v2.1
 // ALLOW_PAID_TIER_DISCUSSION = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
 interface UpgradeEligibility {
@@ -1189,7 +1205,42 @@ You don't need memory to continue here today. We can work through whatever's on 
         });
       }
       
-      // C) UPGRADE DISCUSSION ELIGIBILITY GATE v2.2
+      // C) PAID VERSION CAPABILITY PAYLOAD HANDLER
+      // Triggers when: eligibility TRUE + user accepts invitational phrase
+      // Check if previous assistant message contained the invitational phrase
+      const assistantMessages = messages.filter((m: { role: string }) => m.role === "assistant");
+      const lastAssistantMessage = assistantMessages[assistantMessages.length - 1];
+      const invitationalPhraseWasOffered = lastAssistantMessage && 
+        lastAssistantMessage.content.includes("If you want, I can explain what that version adds");
+      
+      // Check if user accepted (affirmative response patterns)
+      const acceptancePatterns = [
+        /^(yes|yeah|yep|sure|ok|okay|go ahead|please|tell me|explain)\.?$/i,
+        /\b(yes|yeah|sure|ok|okay),?\s*(please|go ahead|tell me|explain)/i,
+        /\b(go ahead|tell me|explain|i('d| would) like to (know|hear|understand))/i,
+        /\bwhat (does|would) (it|that) (add|include|do)\b/i,
+        /\bi('m| am) interested\b/i,
+        /\bthat sounds (relevant|useful|helpful)\b/i,
+      ];
+      const userAcceptedInvitation = lastUserMessage && invitationalPhraseWasOffered &&
+        acceptancePatterns.some(p => p.test(lastUserMessage.content));
+      
+      // Also check upgrade eligibility for this path
+      const payloadEligibility = computeUpgradeEligibility(messages);
+      
+      if (userAcceptedInvitation && payloadEligibility.allowPaidTierDiscussion) {
+        console.log(`[PAID_CAPABILITY_PAYLOAD_DELIVERED] conversationId=${conversationId}`);
+        
+        // Return the canonical capability payload verbatim
+        appendTranscript(conversationId, "james", PAID_VERSION_CAPABILITY_PAYLOAD, stateData.state);
+        
+        return res.json({
+          content: PAID_VERSION_CAPABILITY_PAYLOAD,
+          conversationState: stateData,
+        });
+      }
+      
+      // D) UPGRADE DISCUSSION ELIGIBILITY GATE v2.2
       // Compute gate status for logging and potential use in system prompt
       const upgradeEligibility = computeUpgradeEligibility(messages);
       console.log(`[PAID_TIER_GATE] paid_tier_gate=${upgradeEligibility.allowPaidTierDiscussion} condition1_pressure=${upgradeEligibility.condition1_realWorldPressure} condition2_clarity=${upgradeEligibility.condition2_clarityMoment} condition3_desire=${upgradeEligibility.condition3_desireForMore}`);

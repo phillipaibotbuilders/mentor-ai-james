@@ -11,11 +11,16 @@ interface Message {
 }
 
 const CANONICAL_OPENING = `I'll keep this straightforward and practical.
-This conversation is about getting clearer on how your business is really running — what's costing you time or money, and what's actually working.
 
-I'm not here to pitch you anything. If there are sensible options worth considering later, we'll only go there if it's useful to you.
+This conversation is about helping you get clearer on what's actually happening in your business — what's costing you time or money, and what's genuinely working.
 
-To get us started properly: what's the part of running your trade that's taking the most out of you right now?`;
+I'm not here to sell you anything or push an agenda. If we ever talk about options, it will only be because they directly relate to what you're dealing with.
+
+Take this at your pace — there's no right answer.
+
+To get us started properly:
+
+what part of running your trade is taking the most out of you right now?`;
 
 function generateConversationId(): string {
   return crypto.randomUUID();

@@ -483,6 +483,130 @@ function computeReadinessSignals(
   return { clearPain, willingnessToPay, requestForSolution, shouldTrigger };
 }
 
+// ============================================================================
+// MEMORY & CONTINUITY DOCTRINE — Mentor AI Systems v1.0
+// UPGRADE DISCUSSION ELIGIBILITY RULE v2.1
+// ============================================================================
+
+// A) STATELESSNESS EXPLANATION HANDLER (RESPONSIVE ONLY)
+// Triggers when user mentions memory-related keywords
+function detectMemoryComplaint(content: string): boolean {
+  const patterns = [
+    /\bremember\b/i,
+    /\bmemory\b/i,
+    /\blast time\b/i,
+    /\bwe spoke\b/i,
+    /\bgroundhog day\b/i,
+    /\brepeat myself\b/i,
+    /\byou forgot\b/i,
+    /\bcontinuity\b/i,
+    /\bforget(ting)?\b/i,
+    /\bdon'?t remember\b/i,
+    /\bsaid (before|earlier|already)\b/i,
+    /\btold you (before|earlier|already)\b/i,
+    /\bwe (already|just) (talked|discussed|went over)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+// Canonical statelessness explanation (near-verbatim)
+const STATELESSNESS_EXPLANATION = `I hear your frustration — repeating yourself isn't ideal.
+
+Here's how it works: the free version is stateless. That's how it stays free. Each chat starts fresh.
+
+Continuity exists in paid contexts because remembering carries responsibility — it needs to be done properly, not just bolted on.
+
+You don't need memory to continue here today. We can work through whatever's on your mind right now.
+
+If memory over time matters to you, there is a paid version designed for that — but only if it's relevant to what you actually need.`;
+
+// B) UPGRADE MENTION ELIGIBILITY GATE v2.1
+// ALLOW_PAID_TIER_DISCUSSION = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
+interface UpgradeEligibility {
+  condition1_realWorldPressure: boolean;
+  condition2_clarityMoment: boolean;
+  condition3_desireForMore: boolean;
+  allowPaidTierDiscussion: boolean;
+}
+
+function detectRealWorldPressure(content: string): boolean {
+  // CONDITION_1: active real-world pressure/stakes present
+  const patterns = [
+    /\b(deadline|urgent|asap|emergency|crisis|critical)\b/i,
+    /\b(losing|lost)\s+(customers?|clients?|money|business)\b/i,
+    /\b(need this|have to|must)\s+(sorted|fixed|done|working)\b/i,
+    /\b(can't|cannot) (afford|wait|delay)\b/i,
+    /\b(real|actual|genuine)\s+(problem|issue|pain)\b/i,
+    /\b(staff|employees?|team)\s+(waiting|depending|need)\b/i,
+    /\b(bills?|payments?|rent|mortgage)\s+(due|coming|overdue)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function detectClarityMoment(content: string): boolean {
+  // CONDITION_2: a clarity/boundary moment has occurred (moment-based, NOT exhaustion-based)
+  const patterns = [
+    /\b(i (now )?see|i (now )?understand|that makes sense|now i get it)\b/i,
+    /\b(ah|oh),?\s+(i see|that's|now|right)\b/i,
+    /\b(clarity|clear now|clearer|cleared up)\b/i,
+    /\b(didn't realise|didn't realize|hadn't thought)\b/i,
+    /\b(you're right|fair point|good point)\b/i,
+    /\b(okay|ok),?\s+(so|that means|now)\b/i,
+    /\b(that's the|there's the)\s+(issue|problem|gap|blocker)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function detectDesireForMore(content: string): boolean {
+  // CONDITION_3: user signals desire for more (explicit ask or clear implicit desire for ongoing/deeper support)
+  const patterns = [
+    /\b(want|need|looking for)\s+(more|ongoing|regular|deeper|continued)\b/i,
+    /\b(is there|do you have)\s+(a paid|a premium|an upgrade|more)\b/i,
+    /\b(paid|premium|upgrade|subscription|membership)\s*(version|tier|option|plan)?\b/i,
+    /\b(how (do i|can i)|what's the)\s*(get more|continue|keep going)\b/i,
+    /\b(can we|could we)\s+(keep|continue|do this again|carry on)\b/i,
+    /\b(this is (great|helpful|useful)),?\s*(but|and)\b/i,
+    /\b(longer term|long-?term|over time|regularly)\b/i,
+    /\bwant (this|you) (ongoing|regularly|long.?term)\b/i,
+  ];
+  return patterns.some((p) => p.test(content));
+}
+
+function computeUpgradeEligibility(
+  messages: Array<{ role: string; content: string }>
+): UpgradeEligibility {
+  // Analyze recent user messages
+  const recentMessages = messages.slice(-8);
+  const combinedContent = recentMessages
+    .filter(m => m.role === "user")
+    .map(m => m.content)
+    .join(" ");
+  
+  const condition1 = detectRealWorldPressure(combinedContent);
+  const condition2 = detectClarityMoment(combinedContent);
+  const condition3 = detectDesireForMore(combinedContent);
+  
+  // ALLOW_PAID_TIER_DISCUSSION = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
+  const allowPaidTierDiscussion = condition3 && (condition1 || condition2);
+  
+  return {
+    condition1_realWorldPressure: condition1,
+    condition2_clarityMoment: condition2,
+    condition3_desireForMore: condition3,
+    allowPaidTierDiscussion,
+  };
+}
+
+// Canonical paid-tier acknowledgement phrases (minimal, optional)
+const PAID_TIER_ACKNOWLEDGEMENT = `There is a paid version focused on continuity and deeper support over time.
+
+You don't need it to continue here.
+
+Only relevant if you want to explore it.`;
+
+// "What would you do?" refusal template (verbatim, no softening)
+const FIRST_PERSON_REFUSAL = `I do not answer "what would you do?" questions in any form.`;
+
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
 const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE — RULE A — The Readiness Lock (v1.2)
 
@@ -1003,12 +1127,95 @@ Keep it brief and conversational.`;
       }));
       setConversationState(conversationId, stateData, updatedMessages);
 
+      // ========================================================================
+      // MEMORY & CONTINUITY DOCTRINE — Responsive Handlers
+      // ========================================================================
+      
+      // A) STATELESSNESS EXPLANATION HANDLER (RESPONSIVE ONLY)
+      // Triggers ONLY when user mentions memory-related keywords - returns canonical explanation
+      const memoryComplaintDetected = lastUserMessage && detectMemoryComplaint(lastUserMessage.content);
+      if (memoryComplaintDetected) {
+        // Check upgrade eligibility for gated paid-tier mention in statelessness explanation
+        const memoryUpgradeEligibility = computeUpgradeEligibility(messages);
+        console.log(`[MEMORY_EXPLANATION_TRIGGERED] memory_explanation_triggered=true conversationId=${conversationId} paid_tier_gate=${memoryUpgradeEligibility.allowPaidTierDiscussion}`);
+        
+        // Return canonical statelessness explanation - gate paid-tier mention
+        let statelessnessResponse: string;
+        if (memoryUpgradeEligibility.allowPaidTierDiscussion) {
+          // Full explanation with paid-tier context (gate TRUE)
+          statelessnessResponse = STATELESSNESS_EXPLANATION;
+        } else {
+          // Explanation WITHOUT paid-tier mention (gate FALSE)
+          statelessnessResponse = `I hear your frustration — repeating yourself isn't ideal.
+
+Here's how it works: the free version is stateless. That's how it stays free. Each chat starts fresh.
+
+Continuity in other contexts exists because remembering carries responsibility — it needs to be done properly, not just bolted on.
+
+You don't need memory to continue here today. We can work through whatever's on your mind right now.`;
+        }
+        
+        appendTranscript(conversationId, "james", statelessnessResponse, stateData.state);
+        
+        return res.json({
+          content: statelessnessResponse,
+          conversationState: stateData,
+        });
+      }
+      
+      // B) FIRST-PERSON REFUSAL HANDLER ("what would you do?")
+      // Triggers on any form of first-person behavioral modelling request
+      const firstPersonPatterns = [
+        /what would you do/i,
+        /what would james do/i,
+        /what do you think i should do/i,
+        /if you were me/i,
+        /in my (shoes|position|situation)/i,
+        /what.?s your (advice|recommendation|opinion)/i,
+        /tell me what to do/i,
+      ];
+      const firstPersonRefusalDetected = lastUserMessage && 
+        firstPersonPatterns.some(p => p.test(lastUserMessage.content));
+      
+      if (firstPersonRefusalDetected) {
+        console.log(`[REFUSAL_TEMPLATE_TRIGGERED] refusal_template_triggered=true conversationId=${conversationId}`);
+        
+        // Return verbatim refusal ONLY (no softening, no appended question per Behaviour Preservation Brief v1.0)
+        appendTranscript(conversationId, "james", FIRST_PERSON_REFUSAL, stateData.state);
+        
+        return res.json({
+          content: FIRST_PERSON_REFUSAL,
+          conversationState: stateData,
+        });
+      }
+      
+      // C) UPGRADE DISCUSSION ELIGIBILITY GATE v2.1
+      // Compute gate status for logging and potential use in system prompt
+      const upgradeEligibility = computeUpgradeEligibility(messages);
+      console.log(`[PAID_TIER_GATE] paid_tier_gate=${upgradeEligibility.allowPaidTierDiscussion} condition1_pressure=${upgradeEligibility.condition1_realWorldPressure} condition2_clarity=${upgradeEligibility.condition2_clarityMoment} condition3_desire=${upgradeEligibility.condition3_desireForMore}`);
+      
+      // Add upgrade eligibility context to system prompt if gate is TRUE
+      let upgradeGateInstruction = "";
+      if (upgradeEligibility.allowPaidTierDiscussion) {
+        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE
+You MAY acknowledge paid tiers exist, neutrally and optionally.
+You MUST NOT recommend upgrading.
+Use minimal acknowledgement style:
+- "There is a paid version focused on continuity/deeper support over time."
+- "You don't need it to continue here."
+- "Only relevant if you want to explore it."`;
+      } else {
+        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: FALSE
+Paid tiers MUST NOT be mentioned in this response.
+Continue with normal conversation.`;
+      }
+
       // Build system prompt with opening contract override when already delivered
       const openingOverride = stateData.openingDelivered 
         ? `\n\nCRITICAL OVERRIDE: The opening contract has ALREADY been delivered. Do NOT include "Thanks for starting this..." or any part of the opening contract in your response. Proceed directly with your response for the current state.`
         : "";
       
-      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
+      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: "system", content: systemPrompt },

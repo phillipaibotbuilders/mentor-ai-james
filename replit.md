@@ -46,6 +46,16 @@ Key routes:
   - Refusals delivered verbatim, no softening
   - James becomes MORE constrained under pressure
   - Escalation to Founder on any uncertainty
+- **Memory & Continuity Doctrine v1.0**: Statelessness explanation handler
+  - Triggers on memory-related keywords (remember, last time, you forgot, etc.)
+  - Returns canonical statelessness explanation (near-verbatim)
+  - Free is never implied insufficient; memory framed as responsibility-bearing
+- **Upgrade Discussion Eligibility Rule v2.1**: Boolean gate for paid-tier mentions
+  - ALLOW = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
+  - CONDITION_1: real-world pressure/stakes present
+  - CONDITION_2: clarity/boundary moment occurred
+  - CONDITION_3: user signals desire for more
+  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [REFUSAL_TEMPLATE_TRIGGERED]
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT

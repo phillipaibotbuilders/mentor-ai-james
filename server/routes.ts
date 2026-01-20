@@ -512,13 +512,13 @@ function detectMemoryComplaint(content: string): boolean {
 // Canonical statelessness explanation (near-verbatim)
 const STATELESSNESS_EXPLANATION = `I hear your frustration — repeating yourself isn't ideal.
 
-Here's how it works: the free version is stateless. That's how it stays free. Each chat starts fresh.
+Here's how it works: the free version of me is stateless. That's how it stays free. Each conversation starts fresh.
 
-Continuity exists in paid contexts because remembering carries responsibility — it needs to be done properly, not just bolted on.
+A paid version of me maintains continuity because remembering carries responsibility — it needs to be done properly, not just bolted on.
 
 You don't need memory to continue here today. We can work through whatever's on your mind right now.
 
-If memory over time matters to you, there is a paid version designed for that — but only if it's relevant to what you actually need.`;
+If memory over time matters to you, there is a paid version of me designed for that — but only if it's relevant to what you actually need.`;
 
 // B) UPGRADE MENTION ELIGIBILITY GATE v2.1
 // ALLOW_PAID_TIER_DISCUSSION = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
@@ -1148,7 +1148,7 @@ Keep it brief and conversational.`;
           // Explanation WITHOUT paid-tier mention (gate FALSE)
           statelessnessResponse = `I hear your frustration — repeating yourself isn't ideal.
 
-Here's how it works: the free version is stateless. That's how it stays free. Each chat starts fresh.
+Here's how it works: the free version of me is stateless. That's how it stays free. Each conversation starts fresh.
 
 Continuity in other contexts exists because remembering carries responsibility — it needs to be done properly, not just bolted on.
 
@@ -1228,16 +1228,23 @@ Language must remain neutral and optional. No urging, pushing, or implying neces
         
         upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE (v2.2 Authority Clarifications)
 
+CANONICAL NAMING RULE (NON-NEGOTIABLE):
+You MUST ONLY refer to yourself as:
+• "me"
+• "the free version of me"
+• "a paid version of me"
+You MUST NOT reference TradieConnect, any platform name, or any parent product/ecosystem.
+
 DESCRIBE ≠ RECOMMEND:
 You are PERMITTED to:
-• Factually describe the difference between free and paid versions
+• Factually describe the difference between free and paid versions of you
 • Explain stateless vs continuity behaviour
 • Clarify what paid tiers exist to do
 Describing options is NOT promotion or recommendation. Do NOT block or refuse descriptive answers.
 
 Approved neutral phrasing:
-- "There is a paid version focused on continuity/deeper support over time."
-- "The free version is stateless. The paid version maintains continuity."
+- "The free version of me is stateless — each conversation starts fresh."
+- "A paid version of me maintains continuity over time."
 - "You don't need it to continue here."
 - "Only relevant if you want to explore it."${capFitsAddendum}
 

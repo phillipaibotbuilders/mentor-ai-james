@@ -50,15 +50,18 @@ Key routes:
   - Triggers on memory-related keywords (remember, last time, you forgot, etc.)
   - Returns canonical statelessness explanation (near-verbatim)
   - Free is never implied insufficient; memory framed as responsibility-bearing
-- **Upgrade Discussion Eligibility Rule v2.2**: Boolean gate for paid-tier mentions
+- **Upgrade Discussion Eligibility Rule v2.3**: Boolean gate for paid-tier mentions
   - ALLOW = CONDITION_3 AND (CONDITION_1 OR CONDITION_2)
   - CONDITION_1: real-world pressure/stakes present
   - CONDITION_2: clarity/boundary moment occurred
   - CONDITION_3: user signals desire for more
   - v2.2 Authority Clarifications: DESCRIBE ≠ RECOMMEND, "IF THE CAP FITS" rule
+  - v2.3 Invitational Phrase (LOCKED): "If you want, I can explain what that version adds — you decide whether it's relevant to you."
+  - Invitational phrase eligible only when: eligibility TRUE + cap fits + continued interest
   - When eligible, James can factually describe free vs paid differences
   - When cap fits, James MUST acknowledge paid is viable option (neutral, optional)
-  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [REFUSAL_TEMPLATE_TRIGGERED], [CAP_FITS_TRIGGERED]
+  - UK English Language Standard (MANDATORY): British spellings only (organisation, behaviour, etc.)
+  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [REFUSAL_TEMPLATE_TRIGGERED], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE]
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT

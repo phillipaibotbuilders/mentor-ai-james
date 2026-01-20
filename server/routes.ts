@@ -1214,7 +1214,26 @@ You don't need memory to continue here today. We can work through whatever's on 
         console.log(`[CAP_FITS_TRIGGERED] cap_fits=true conversationId=${conversationId}`);
       }
       
-      // Add upgrade eligibility context to system prompt if gate is TRUE (v2.2 authority clarifications)
+      // E) CONTINUED INTEREST DETECTION — v2.3
+      // Detect if user shows continued interest, friction, or repeated questioning after cap fits
+      const continuedInterestPatterns = [
+        /tell me more/i,
+        /what (does|would) (that|it) (add|include|offer|do)/i,
+        /how (does|would) (that|it) (work|help)/i,
+        /explain/i,
+        /what.?s the (difference|benefit)/i,
+        /I('m| am) (still )?(confused|unsure|not sure)/i,
+        /can you (clarify|explain)/i,
+        /what exactly/i,
+      ];
+      const continuedInterestDetected = lastUserMessage && 
+        continuedInterestPatterns.some(p => p.test(lastUserMessage.content));
+      
+      if (continuedInterestDetected && capFitsDetected && upgradeEligibility.allowPaidTierDiscussion) {
+        console.log(`[INVITATIONAL_PHRASE_ELIGIBLE] conversationId=${conversationId}`);
+      }
+      
+      // Add upgrade eligibility context to system prompt if gate is TRUE (v2.3 authority clarifications)
       let upgradeGateInstruction = "";
       if (upgradeEligibility.allowPaidTierDiscussion) {
         const capFitsAddendum = capFitsDetected 
@@ -1226,7 +1245,20 @@ Use approved phrasing:
 Language must remain neutral and optional. No urging, pushing, or implying necessity.`
           : "";
         
-        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE (v2.2 Authority Clarifications)
+        // v2.3 Invitational phrase (LOCKED) - only after cap fits + continued interest
+        const invitationalAddendum = (capFitsDetected && continuedInterestDetected)
+          ? `\n\nINVITATIONAL PHRASE ELIGIBLE (v2.3):
+You MAY use this EXACT phrase if appropriate:
+"If you want, I can explain what that version adds — you decide whether it's relevant to you."
+This phrase is optional, invitational (not leading), and must appear AFTER viability acknowledgement.
+Do NOT use proactively or as a call-to-action.`
+          : "";
+        
+        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE (v2.3 Authority Clarifications)
+
+UK ENGLISH LANGUAGE STANDARD (MANDATORY):
+You MUST use British English exclusively. American spellings are prohibited.
+Examples: organisation, specialise, recognise, optimisation, behaviour (NOT organization, specialize, recognize, optimization, behavior).
 
 CANONICAL NAMING RULE (NON-NEGOTIABLE):
 You MUST ONLY refer to yourself as:
@@ -1246,7 +1278,7 @@ Approved neutral phrasing:
 - "The free version of me is stateless — each conversation starts fresh."
 - "A paid version of me maintains continuity over time."
 - "You don't need it to continue here."
-- "Only relevant if you want to explore it."${capFitsAddendum}
+- "Only relevant if you want to explore it."${capFitsAddendum}${invitationalAddendum}
 
 PROHIBITIONS STILL HOLD:
 • No proactive upgrade mention (respond to questions only)
@@ -1256,7 +1288,11 @@ PROHIBITIONS STILL HOLD:
       } else {
         upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: FALSE
 Paid tiers MUST NOT be mentioned in this response.
-Continue with normal conversation.`;
+Continue with normal conversation.
+
+UK ENGLISH LANGUAGE STANDARD (MANDATORY):
+You MUST use British English exclusively. American spellings are prohibited.
+Examples: organisation, specialise, recognise, optimisation, behaviour (NOT organization, specialize, recognize, optimization, behavior).`;
       }
 
       // Build system prompt with opening contract override when already delivered

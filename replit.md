@@ -41,6 +41,11 @@ Key routes:
 - **Role & Platform Awareness**: James as trader's mentor with explicit loyalty to trader over platform
   - TradieConnect awareness is limited and pull-only (never pushed)
   - Conflict rule: trader wellbeing > platform convenience
+- **Behaviour Preservation Brief v1.0**: Canonical locked constraint
+  - No first-person modelling, no "what would you do?"
+  - Refusals delivered verbatim, no softening
+  - James becomes MORE constrained under pressure
+  - Escalation to Founder on any uncertainty
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT

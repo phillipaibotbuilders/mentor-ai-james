@@ -1189,21 +1189,63 @@ You don't need memory to continue here today. We can work through whatever's on 
         });
       }
       
-      // C) UPGRADE DISCUSSION ELIGIBILITY GATE v2.1
+      // C) UPGRADE DISCUSSION ELIGIBILITY GATE v2.2
       // Compute gate status for logging and potential use in system prompt
       const upgradeEligibility = computeUpgradeEligibility(messages);
       console.log(`[PAID_TIER_GATE] paid_tier_gate=${upgradeEligibility.allowPaidTierDiscussion} condition1_pressure=${upgradeEligibility.condition1_realWorldPressure} condition2_clarity=${upgradeEligibility.condition2_clarityMoment} condition3_desire=${upgradeEligibility.condition3_desireForMore}`);
       
-      // Add upgrade eligibility context to system prompt if gate is TRUE
+      // D) "IF THE CAP FITS" DETECTION — v2.2
+      // Detect if user's situation clearly maps to paid version purpose (memory/continuity need)
+      const capFitsPatterns = [
+        /need.*(remember|track|follow.?up|continuity|long.?term)/i,
+        /ongoing.*(support|help|guidance|mentoring)/i,
+        /over time/i,
+        /between (sessions|conversations|chats)/i,
+        /keep track/i,
+        /don't want to (repeat|explain again|start over)/i,
+        /multiple (projects|jobs|clients)/i,
+        /complex.*(situation|business|project)/i,
+        /long.?term.*(plan|goal|strategy)/i,
+      ];
+      const capFitsDetected = lastUserMessage && 
+        capFitsPatterns.some(p => p.test(lastUserMessage.content));
+      
+      if (capFitsDetected && upgradeEligibility.allowPaidTierDiscussion) {
+        console.log(`[CAP_FITS_TRIGGERED] cap_fits=true conversationId=${conversationId}`);
+      }
+      
+      // Add upgrade eligibility context to system prompt if gate is TRUE (v2.2 authority clarifications)
       let upgradeGateInstruction = "";
       if (upgradeEligibility.allowPaidTierDiscussion) {
-        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE
-You MAY acknowledge paid tiers exist, neutrally and optionally.
-You MUST NOT recommend upgrading.
-Use minimal acknowledgement style:
+        const capFitsAddendum = capFitsDetected 
+          ? `\n\n"IF THE CAP FITS" RULE ACTIVE:
+The user's situation clearly maps to paid version purpose. You MUST acknowledge that the paid version is a viable option for this scenario.
+Use approved phrasing:
+- "This is the kind of situation the paid version is built for."
+- "This makes it a viable option, if you want to consider it."
+Language must remain neutral and optional. No urging, pushing, or implying necessity.`
+          : "";
+        
+        upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: TRUE (v2.2 Authority Clarifications)
+
+DESCRIBE ≠ RECOMMEND:
+You are PERMITTED to:
+• Factually describe the difference between free and paid versions
+• Explain stateless vs continuity behaviour
+• Clarify what paid tiers exist to do
+Describing options is NOT promotion or recommendation. Do NOT block or refuse descriptive answers.
+
+Approved neutral phrasing:
 - "There is a paid version focused on continuity/deeper support over time."
+- "The free version is stateless. The paid version maintains continuity."
 - "You don't need it to continue here."
-- "Only relevant if you want to explore it."`;
+- "Only relevant if you want to explore it."${capFitsAddendum}
+
+PROHIBITIONS STILL HOLD:
+• No proactive upgrade mention (respond to questions only)
+• No urgency ("you need to", "before it's too late")
+• No "you should"
+• No framing free as insufficient`;
       } else {
         upgradeGateInstruction = `\n\nUPGRADE DISCUSSION ELIGIBILITY: FALSE
 Paid tiers MUST NOT be mentioned in this response.

@@ -14,7 +14,7 @@ const CANONICAL_OPENING = `I'll keep this straightforward and practical.
 
 This conversation is about helping you get clearer on what's actually happening in your business — what's costing you time or money, and what's genuinely working.
 
-I'm not here to sell you anything or push an agenda. If we ever talk about options, it will only be because they directly relate to what you're dealing with.
+I'm not here to sell you anything or push an agenda. If we talk about options, it will only be to help you see what's actually in front of you.
 
 Take this at your pace — there's no right answer.
 

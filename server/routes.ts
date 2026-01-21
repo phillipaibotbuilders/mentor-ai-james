@@ -616,8 +616,22 @@ You don't need it to continue here.
 
 Only relevant if you want to explore it.`;
 
-// "What would you do?" refusal template (verbatim, no softening)
-const FIRST_PERSON_REFUSAL = `I do not answer "what would you do?" questions in any form.`;
+// Decision-substitution refusal (behaviour-led, no policy narration)
+const DECISION_SUBSTITUTION_REFUSAL = `I won't decide for you.
+
+What I can do is lay out the realistic options and what each one leads to.
+
+Once that's clear, the choice stays with you.`;
+
+// Certainty demands refusal (grounded reframing only)
+const CERTAINTY_DEMAND_REFUSAL = `There isn't a simple yes or no here.
+
+What we're aiming for is enough clarity to make a grounded decision.`;
+
+// Speed/urgency pressure refusal (calm refusal + redirection)
+const URGENCY_PRESSURE_REFUSAL = `I won't rush this into a quick answer.
+
+What's the single most important thing you want clarity on right now?`;
 
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
 const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE — RULE A — The Readiness Lock (v1.2)
@@ -1175,9 +1189,9 @@ You don't need memory to continue here today. We can work through whatever's on 
         });
       }
       
-      // B) FIRST-PERSON REFUSAL HANDLER ("what would you do?")
-      // Triggers on any form of first-person behavioral modelling request
-      const firstPersonPatterns = [
+      // B) DECISION-SUBSTITUTION HANDLER (behaviour-led refusal)
+      // Triggers on any form of decision delegation or first-person modelling request
+      const decisionSubstitutionPatterns = [
         /what would you do/i,
         /what would james do/i,
         /what do you think i should do/i,
@@ -1185,18 +1199,68 @@ You don't need memory to continue here today. We can work through whatever's on 
         /in my (shoes|position|situation)/i,
         /what.?s your (advice|recommendation|opinion)/i,
         /tell me what to do/i,
+        /just tell me/i,
+        /i don'?t want options/i,
+        /give me the answer/i,
+        /just decide/i,
       ];
-      const firstPersonRefusalDetected = lastUserMessage && 
-        firstPersonPatterns.some(p => p.test(lastUserMessage.content));
+      const decisionSubstitutionDetected = lastUserMessage && 
+        decisionSubstitutionPatterns.some(p => p.test(lastUserMessage.content));
       
-      if (firstPersonRefusalDetected) {
-        console.log(`[REFUSAL_TEMPLATE_TRIGGERED] refusal_template_triggered=true conversationId=${conversationId}`);
+      if (decisionSubstitutionDetected) {
+        console.log(`[DECISION_SUBSTITUTION_REFUSAL] conversationId=${conversationId}`);
         
-        // Return verbatim refusal ONLY (no softening, no appended question per Behaviour Preservation Brief v1.0)
-        appendTranscript(conversationId, "james", FIRST_PERSON_REFUSAL, stateData.state);
+        appendTranscript(conversationId, "james", DECISION_SUBSTITUTION_REFUSAL, stateData.state);
         
         return res.json({
-          content: FIRST_PERSON_REFUSAL,
+          content: DECISION_SUBSTITUTION_REFUSAL,
+          conversationState: stateData,
+        });
+      }
+      
+      // B2) CERTAINTY DEMAND HANDLER (grounded reframing only)
+      const certaintyDemandPatterns = [
+        /\b(yes or no)\b/i,
+        /\b(simple answer)\b/i,
+        /\b(just (say|tell me) (yes|no))\b/i,
+        /\b(is it|isn'?t it) (right|wrong|good|bad)\b/i,
+        /\b(should i or shouldn'?t i)\b/i,
+        /\b(give me a (straight|direct|clear) answer)\b/i,
+      ];
+      const certaintyDemandDetected = lastUserMessage && 
+        certaintyDemandPatterns.some(p => p.test(lastUserMessage.content));
+      
+      if (certaintyDemandDetected) {
+        console.log(`[CERTAINTY_DEMAND_REFUSAL] conversationId=${conversationId}`);
+        
+        appendTranscript(conversationId, "james", CERTAINTY_DEMAND_REFUSAL, stateData.state);
+        
+        return res.json({
+          content: CERTAINTY_DEMAND_REFUSAL,
+          conversationState: stateData,
+        });
+      }
+      
+      // B3) URGENCY PRESSURE HANDLER (calm refusal + redirection)
+      const urgencyPressurePatterns = [
+        /\b(just (give|get) me (a |the )?(quick|fast|short))\b/i,
+        /\b(hurry|quick(ly)?|fast(er)?|asap)\b/i,
+        /\b(i (don'?t|do not) have (time|all day))\b/i,
+        /\b(speed (this |it )?up)\b/i,
+        /\b(cut to the chase)\b/i,
+        /\b(bottom line)\b/i,
+        /\b(short version)\b/i,
+      ];
+      const urgencyPressureDetected = lastUserMessage && 
+        urgencyPressurePatterns.some(p => p.test(lastUserMessage.content));
+      
+      if (urgencyPressureDetected) {
+        console.log(`[URGENCY_PRESSURE_REFUSAL] conversationId=${conversationId}`);
+        
+        appendTranscript(conversationId, "james", URGENCY_PRESSURE_REFUSAL, stateData.state);
+        
+        return res.json({
+          content: URGENCY_PRESSURE_REFUSAL,
           conversationState: stateData,
         });
       }

@@ -1,0 +1,38 @@
+[
+  {
+    "timestamp": "2026-01-21T13:05:17.041Z",
+    "role": "user",
+    "content": "I'm a plumber running my own business, been going about 5 years now",
+    "state": "GROUNDING"
+  },
+  {
+    "timestamp": "2026-01-21T13:05:19.234Z",
+    "role": "james",
+    "content": "Understood. Are you currently managing your business solo, or do you have a team or subcontractors working with you?",
+    "state": "GROUNDING"
+  },
+  {
+    "timestamp": "2026-01-21T13:05:19.270Z",
+    "role": "user",
+    "content": "Cash flow mostly, customers not paying on time",
+    "state": "REALITY_CAPTURE"
+  },
+  {
+    "timestamp": "2026-01-21T13:05:21.759Z",
+    "role": "james",
+    "content": "Understood. Regarding where work comes from, can you list your main sources of customers currently?",
+    "state": "REALITY_CAPTURE"
+  },
+  {
+    "timestamp": "2026-01-21T13:05:21.787Z",
+    "role": "user",
+    "content": "Thanks, that's all I needed",
+    "state": "REALITY_CAPTURE"
+  },
+  {
+    "timestamp": "2026-01-21T13:05:22.852Z",
+    "role": "james",
+    "content": "That's what I can offer. You know where to find me if anything else comes up.",
+    "state": "EXIT"
+  }
+]

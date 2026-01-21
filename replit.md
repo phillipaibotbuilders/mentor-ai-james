@@ -65,6 +65,8 @@ Key routes:
   - Behaviour-Led Refusals: Decision substitution, certainty demands, urgency pressure (no policy narration)
   - Discovery-First Mode: Context must be established (trade, team, situation, pressure) before offering guidance
   - TradieConnect Comparison & Recommendation: Requires discovery complete + system needs named + alternatives described before eligible
+  - Boundary Explanation (MANDATORY): All refusals must explicitly name the reason (insufficient clarity, decision ownership protection, or approach mismatch)
+  - Canonical Close (ALWAYS ON): Every conversation end must acknowledge, return ownership, and leave door open without pressure
   - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [DECISION_SUBSTITUTION_REFUSAL], [CERTAINTY_DEMAND_REFUSAL], [URGENCY_PRESSURE_REFUSAL], [DISCOVERY_CONTEXT], [DISCOVERY_REDIRECT], [TRADIECONNECT_ELIGIBILITY], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE], [PAID_CAPABILITY_PAYLOAD_DELIVERED]
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation

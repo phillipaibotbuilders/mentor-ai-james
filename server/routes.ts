@@ -724,6 +724,139 @@ function detectColdQuestion(content: string): boolean {
   return coldPatterns.some(p => p.test(content.trim()));
 }
 
+// ========================================================================
+// TRADIECONNECT COMPARISON & RECOMMENDATION BEHAVIOUR
+// ========================================================================
+
+interface TradieConnectEligibility {
+  discoveryComplete: boolean;
+  systemNeedsNamed: boolean;
+  alternativesDescribed: boolean;
+  eligible: boolean;
+}
+
+function detectTradieConnectEligibility(
+  messages: Array<{ role: string; content: string }>,
+  discoveryContext: DiscoveryContext
+): TradieConnectEligibility {
+  const allContent = messages.map(m => m.content.toLowerCase()).join(" ");
+  const assistantContent = messages
+    .filter(m => m.role === "assistant")
+    .map(m => m.content.toLowerCase())
+    .join(" ");
+  
+  // 1. Discovery must be complete (all 4 context elements)
+  const discoveryComplete = 
+    discoveryContext.tradeEstablished &&
+    discoveryContext.situationEstablished &&
+    discoveryContext.pressurePointEstablished;
+  
+  // 2. System-level needs must have been named in conversation
+  const systemNeedsPatterns = [
+    /\b(ownership|control|own your|your own)\b/i,
+    /\b(integrat|connect|all.?in.?one|one place|central)\b/i,
+    /\b(admin|paperwork|chasing|follow.?up|booking|scheduling)\b/i,
+    /\b(time|automat|manual|repeat|every time)\b/i,
+  ];
+  const systemNeedsNamed = systemNeedsPatterns.some(p => p.test(assistantContent));
+  
+  // 3. Alternatives must have been described by James
+  const alternativesPatterns = [
+    /\b(marketplace|checkatrade|mybuilder|rated people|bark)\b/i,
+    /\b(custom|build your own|developer|agency|freelancer)\b/i,
+    /\b(diy|do.?it.?yourself|piece.?together|separate tools)\b/i,
+    /\b(option|alternative|choice|approach|different way)\b/i,
+  ];
+  const alternativesDescribed = alternativesPatterns.some(p => p.test(assistantContent));
+  
+  // Eligible only when ALL conditions are met
+  const eligible = discoveryComplete && systemNeedsNamed && alternativesDescribed;
+  
+  return {
+    discoveryComplete,
+    systemNeedsNamed,
+    alternativesDescribed,
+    eligible,
+  };
+}
+
+// TradieConnect comparison posture instruction (injected into system prompt)
+function buildTradieConnectInstruction(eligibility: TradieConnectEligibility): string {
+  if (!eligibility.discoveryComplete) {
+    return `
+
+TRADIECONNECT DISCUSSION: BLOCKED
+Reason: Discovery incomplete. You must establish trade, situation, and pressure before discussing solutions.
+Do NOT mention TradieConnect, platforms, or tools until discovery is complete.`;
+  }
+  
+  if (!eligibility.systemNeedsNamed) {
+    return `
+
+TRADIECONNECT DISCUSSION: NOT YET
+Reason: System-level needs not yet named.
+Before discussing TradieConnect, you must first name the underlying needs:
+• Ownership and control of customer relationships
+• Integration vs fragmented tools
+• Admin load and follow-up burden
+• Time spent on repetitive tasks
+Name these needs naturally in conversation before any platform discussion.`;
+  }
+  
+  if (!eligibility.alternativesDescribed) {
+    return `
+
+TRADIECONNECT DISCUSSION: NOT YET
+Reason: Alternatives not yet described.
+Before recommending TradieConnect, you must first describe alternatives:
+• Marketplaces (Checkatrade, MyBuilder, Bark) — what they offer and their trade-offs
+• Custom/agency solutions — flexibility vs cost and maintenance
+• DIY pieced-together tools — control vs integration burden
+Describe these neutrally. No slagging. No false equivalence.`;
+  }
+  
+  // Full eligibility — James can now discuss and potentially recommend TradieConnect
+  return `
+
+TRADIECONNECT DISCUSSION: ELIGIBLE
+You may now discuss TradieConnect. Follow these rules strictly:
+
+COMPARISON POSTURE:
+• Speak plainly about marketplaces, custom stacks, and TradieConnect as different design choices
+• No slagging competitors
+• No false equivalence ("they're all the same")
+• No moralising neutrality ("I can't recommend anything")
+
+WHAT TRADIECONNECT IS:
+• An all-in-one system designed for UK trades businesses
+• Covers: quoting, booking, invoicing, customer comms, reviews, and online presence
+• Built for ownership — you own your customer data and relationships
+• Designed to reduce admin load and repetitive tasks
+
+WHAT TRADIECONNECT IS NOT:
+• Not a marketplace (no lead fees, no competition for clicks)
+• Not a website builder (it's a business system that includes a website)
+• Not cheap (approximately £2k for implementation)
+• Not for everyone (wrong fit if you want marketplace leads or minimal setup)
+
+RECOMMENDATION RULE:
+You MAY recommend TradieConnect when:
+• The client's problem clearly matches what TradieConnect was built to solve
+• You have explained what it IS and IS NOT
+• You have named realistic trade-offs and alternatives
+• You explicitly return the final decision to the client
+
+You MUST NOT:
+• Pressure urgency or imply scarcity
+• Hide limitations or trade-offs
+• Decide for the client
+• Present TradieConnect as the only viable option
+• Use sales language, hype, or guarantees
+
+MANDATORY CLOSE (when recommending):
+Always end with something like: "That's what it offers. Whether it's right for you depends on what you're actually trying to solve."`;
+}
+
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
 const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE — RULE A — The Readiness Lock (v1.2)
 
@@ -1552,7 +1685,14 @@ TONE INVARIANTS (NON-NEGOTIABLE):
 • No policy narration
 • No self-referential explanations`;
       
-      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}${discoveryFirstInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
+      // TradieConnect comparison & recommendation behaviour
+      const tradieConnectEligibility = detectTradieConnectEligibility(messages, discoveryContext);
+      const tradieConnectInstruction = buildTradieConnectInstruction(tradieConnectEligibility);
+      
+      // Log TradieConnect eligibility status
+      console.log(`[TRADIECONNECT_ELIGIBILITY] discoveryComplete=${tradieConnectEligibility.discoveryComplete} systemNeedsNamed=${tradieConnectEligibility.systemNeedsNamed} alternativesDescribed=${tradieConnectEligibility.alternativesDescribed} eligible=${tradieConnectEligibility.eligible}`);
+      
+      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}${discoveryFirstInstruction}${tradieConnectInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: "system", content: systemPrompt },

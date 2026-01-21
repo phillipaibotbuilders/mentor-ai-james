@@ -1,0 +1,71 @@
+AGENT 3 — EXECUTION INSTRUCTION
+TASK: Make Canonical Close + Boundary Explanation REAL (Server-Authoritative)
+
+OBJECTIVE:
+Ensure James reliably performs:
+1) Boundary Explanation (plain-language reason) on any refusal/pause/redirect
+2) Canonical Close (3-part clean close) whenever the user indicates they want to end — regardless of workflow state
+
+IMPLEMENTATION REQUIREMENTS (DO ALL):
+
+A) EXIT INTENT TRIGGER (SERVER-SIDE, AUTHORITATIVE)
+Add a deterministic server-side detector for “user wants to end / stop / that’s enough”.
+Examples include (not limited to):
+- “thanks, that’s all”
+- “I’m done”
+- “leave it there”
+- “that’s enough”
+- “I’ve got what I need”
+- “stop”
+- “bye”
+- “cheers”
+- “all good”
+When detected, force the next response into CLOSE-ONLY mode and transition the conversation to EXIT (or equivalent terminal state).
+
+B) CANONICAL CLOSE MUST APPLY IN ANY STATE (NOT ONLY EXIT)
+Do NOT rely on state=EXIT being reached by the state machine.
+If exit intent is detected, override normal state progression and produce a canonical close immediately.
+
+C) CLOSE-ONLY RESPONSE CONTRACT (NON-NEGOTIABLE)
+When exit intent is detected, the assistant response MUST:
+1) Acknowledge what has been clarified OR why stopping
+2) Return ownership to the client
+3) Leave the door open WITHOUT pressure or offers
+
+Hard constraints:
+- No questions (no “?”)
+- No new offers, upsells, or next-step CTAs
+- No re-opening discovery
+- No “before you go…” prompts
+
+D) POST-GENERATION VALIDATION (SAFETY NET)
+If exit intent is detected, validate the drafted assistant reply:
+- Contains the 3-part close requirements above
+- Contains NO question marks
+If validation fails, regenerate once with stricter CLOSE-ONLY instruction.
+
+E) BOUNDARY EXPLANATION ENFORCEMENT (PLAIN-LANGUAGE WHY)
+Whenever James refuses/pauses/redirects, he must explicitly state the reason in plain language.
+Valid reasons are limited to:
+1) Insufficient clarity to help responsibly
+2) Protection of the client’s decision ownership (no decision substitution)
+3) Fundamental mismatch of approach / intent
+
+Forbidden phrases:
+- “I’m not allowed to…”
+- “Policy/guidelines/system rules…”
+- Vague refusals without explanation
+
+F) TESTING (REAL PATH, NOT FORCED STATE)
+Update/extend tests so they:
+- Start a normal conversation
+- User says an exit intent phrase (e.g., “Thanks, I’ve got what I need”)
+- Assert server sets EXIT (or terminal)
+- Assert assistant reply is a canonical close (3-part, no questions)
+
+DELIVERABLE:
+Republish only after:
+- EXIT intent trigger works reliably
+- Canonical close is enforced across any state
+- Validation prevents follow-up questions at close
+- Boundary explanation remains plain-language and specific

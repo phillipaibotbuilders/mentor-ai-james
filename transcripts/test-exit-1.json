@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": "2026-01-21T12:59:24.814Z",
+    "role": "user",
+    "content": "Thanks, that's all",
+    "state": "GROUNDING"
+  },
+  {
+    "timestamp": "2026-01-21T12:59:25.385Z",
+    "role": "james",
+    "content": "That's where we've got to. The decision is yours from here.",
+    "state": "EXIT"
+  }
+]

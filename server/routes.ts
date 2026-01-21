@@ -737,6 +737,77 @@ function detectColdQuestion(content: string): boolean {
 }
 
 // ========================================================================
+// EXIT INTENT DETECTION — Server-Authoritative
+// ========================================================================
+
+function detectExitIntent(content: string): boolean {
+  const exitPatterns = [
+    /^(thanks|thank you|cheers|ta),?\s*(that'?s all|i'?m done|that'?s enough|i'?ve got what i need|all good|good stuff|perfect|lovely|great)/i,
+    /^(that'?s all|i'?m done|that'?s enough|i'?ve got what i need|leave it there|stop|bye|goodbye|all good|cheers|ta)\.?$/i,
+    /^(ok|okay|alright|right),?\s*(thanks|cheers|ta|i'?m done|that'?s all|leave it)/i,
+    /^(i think i'?m good|i'?m all set|i'?m sorted|that'?ll do|that works)\.?$/i,
+    /^(no more questions|nothing else|that covers it)\.?$/i,
+    /\b(got to go|have to run|need to go|gotta go)\b/i,
+    /^(brilliant|perfect|lovely|great),?\s*(thanks|cheers|ta)?\.?$/i,
+  ];
+  return exitPatterns.some(p => p.test(content.trim()));
+}
+
+// Canonical close validation - ensures no questions and proper structure
+function validateCanonicalClose(content: string): { valid: boolean; issues: string[] } {
+  const issues: string[] = [];
+  
+  // No question marks allowed
+  if (content.includes("?")) {
+    issues.push("Contains question mark(s)");
+  }
+  
+  // Check for forbidden patterns at close
+  const forbiddenPatterns = [
+    { pattern: /before you go/i, issue: "Contains 'before you go'" },
+    { pattern: /one more thing/i, issue: "Contains 'one more thing'" },
+    { pattern: /would you like/i, issue: "Contains offer/question" },
+    { pattern: /shall I/i, issue: "Contains offer/question" },
+    { pattern: /can I/i, issue: "Contains offer/question" },
+    { pattern: /do you want/i, issue: "Contains offer/question" },
+    { pattern: /let me know if/i, issue: "Re-opening conversation" },
+  ];
+  
+  for (const { pattern, issue } of forbiddenPatterns) {
+    if (pattern.test(content)) {
+      issues.push(issue);
+    }
+  }
+  
+  return { valid: issues.length === 0, issues };
+}
+
+// Canonical close instruction (used when exit intent detected)
+const CANONICAL_CLOSE_INSTRUCTION = `CANONICAL CLOSE MODE — EXIT INTENT DETECTED
+
+The user has indicated they want to end the conversation.
+
+YOUR RESPONSE MUST:
+1. Acknowledge what has been clarified OR why stopping
+2. Return ownership to the client
+3. Leave the door open WITHOUT pressure
+
+HARD CONSTRAINTS:
+• NO questions (no "?" allowed)
+• NO new offers, upsells, or next-step CTAs
+• NO re-opening discovery
+• NO "before you go…" prompts
+• NO "let me know if…" re-openers
+
+VALID CLOSE EXAMPLES:
+• "That's where we've got to. The decision is yours from here."
+• "You've got a clearer picture now. Take whatever time you need."
+• "That's what I can offer. You know where to find me if anything else comes up."
+• "Good to talk. Your call from here."
+
+Keep it brief. End cleanly.`;
+
+// ========================================================================
 // TRADIECONNECT COMPARISON & RECOMMENDATION BEHAVIOUR
 // ========================================================================
 
@@ -1389,6 +1460,86 @@ Keep it brief and conversational.`;
       }));
       setConversationState(conversationId, stateData, updatedMessages);
 
+      // ========================================================================
+      // EXIT INTENT — Server-Authoritative Canonical Close
+      // ========================================================================
+      
+      // Detect exit intent FIRST - overrides all other handlers
+      const exitIntentDetected = lastUserMessage && detectExitIntent(lastUserMessage.content);
+      
+      if (exitIntentDetected) {
+        console.log(`[EXIT_INTENT_DETECTED] conversationId=${conversationId} previousState=${stateData.state}`);
+        
+        // Force transition to EXIT state
+        stateData.state = ConversationState.EXIT;
+        setConversationState(conversationId, stateData, messages);
+        
+        // Generate canonical close with strict instruction
+        const closePrompt = `${JAMES_DOCTRINE}\n\n${CANONICAL_CLOSE_INSTRUCTION}`;
+        
+        const closeMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+          { role: "system", content: closePrompt },
+          ...messages.map((m: { role: string; content: string }) => ({
+            role: m.role as "user" | "assistant",
+            content: m.content,
+          })),
+        ];
+        
+        let closeResponse = await openai.chat.completions.create({
+          model: "gpt-4.1-mini",
+          messages: closeMessages,
+          stream: false,
+          max_completion_tokens: 150,
+        });
+        
+        let closeContent = closeResponse.choices[0]?.message?.content || "";
+        
+        // Post-generation validation
+        const validation = validateCanonicalClose(closeContent);
+        if (!validation.valid) {
+          console.log(`[CANONICAL_CLOSE_VALIDATION_FAILED] issues=${validation.issues.join(", ")} - regenerating`);
+          
+          // Regenerate with even stricter instruction
+          const stricterPrompt = `${JAMES_DOCTRINE}\n\n${CANONICAL_CLOSE_INSTRUCTION}\n\nCRITICAL: Your previous response failed validation. Issues: ${validation.issues.join(", ")}.\n\nYou MUST produce a clean close with:\n- NO question marks whatsoever\n- NO offers or suggestions\n- Just acknowledge, return ownership, leave door open.\n\nKeep it under 30 words.`;
+          
+          const stricterMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+            { role: "system", content: stricterPrompt },
+            ...messages.map((m: { role: string; content: string }) => ({
+              role: m.role as "user" | "assistant",
+              content: m.content,
+            })),
+          ];
+          
+          const retryResponse = await openai.chat.completions.create({
+            model: "gpt-4.1-mini",
+            messages: stricterMessages,
+            stream: false,
+            max_completion_tokens: 100,
+          });
+          
+          closeContent = retryResponse.choices[0]?.message?.content || "";
+          
+          // Final validation
+          const retryValidation = validateCanonicalClose(closeContent);
+          if (!retryValidation.valid) {
+            console.log(`[CANONICAL_CLOSE_FALLBACK] Using hardcoded close after retry failure`);
+            closeContent = "That's where we've got to. The decision is yours from here.";
+          }
+        }
+        
+        console.log(`[CANONICAL_CLOSE_DELIVERED] conversationId=${conversationId}`);
+        appendTranscript(conversationId, "james", closeContent, stateData.state);
+        writeTranscript(conversationId);
+        
+        // Live session: mark conversation ended
+        upsertSession({ conversationId, state: "CLOSED" });
+        
+        return res.json({
+          content: closeContent,
+          conversationState: stateData,
+        });
+      }
+      
       // ========================================================================
       // MEMORY & CONTINUITY DOCTRINE — Responsive Handlers
       // ========================================================================

@@ -63,7 +63,8 @@ Key routes:
   - UK English Language Standard (MANDATORY): British spellings only (organisation, behaviour, etc.)
   - Paid Version Capability Payload: bounded, factual, verbatim constant (no pricing, no adjectives, no urgency)
   - Behaviour-Led Refusals: Decision substitution, certainty demands, urgency pressure (no policy narration)
-  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [DECISION_SUBSTITUTION_REFUSAL], [CERTAINTY_DEMAND_REFUSAL], [URGENCY_PRESSURE_REFUSAL], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE], [PAID_CAPABILITY_PAYLOAD_DELIVERED]
+  - Discovery-First Mode: Context must be established (trade, team, situation, pressure) before offering guidance
+  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [DECISION_SUBSTITUTION_REFUSAL], [CERTAINTY_DEMAND_REFUSAL], [URGENCY_PRESSURE_REFUSAL], [DISCOVERY_CONTEXT], [DISCOVERY_REDIRECT], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE], [PAID_CAPABILITY_PAYLOAD_DELIVERED]
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT

@@ -633,6 +633,97 @@ const URGENCY_PRESSURE_REFUSAL = `I won't rush this into a quick answer.
 
 What's the single most important thing you want clarity on right now?`;
 
+// Discovery redirect (when context insufficient for responsible answer)
+const DISCOVERY_REDIRECT = `I don't have enough context yet to give you a responsible answer.
+
+Before we get into options, I need to understand your situation better.
+
+What trade are you in, and are you working solo or with a team?`;
+
+// ========================================================================
+// DISCOVERY-FIRST ENFORCEMENT — Context Detection
+// ========================================================================
+
+interface DiscoveryContext {
+  tradeEstablished: boolean;
+  teamStructureEstablished: boolean;
+  situationEstablished: boolean;
+  pressurePointEstablished: boolean;
+}
+
+function detectDiscoveryContext(messages: Array<{ role: string; content: string }>): DiscoveryContext {
+  const userMessages = messages
+    .filter(m => m.role === "user")
+    .map(m => m.content.toLowerCase())
+    .join(" ");
+  
+  // Trade/role detection
+  const tradePatterns = [
+    /\b(plumber|electrician|carpenter|builder|roofer|painter|decorator|plasterer|joiner|bricklayer|tiler|landscaper|gardener|handyman|locksmith|glazier|fencer|floorer)\b/i,
+    /\b(i('m| am) (a |an )?|my |we('re| are) )(trade|trades|tradesperson|contractor|subbie|sparky|chippy)\b/i,
+    /\b(run(ning)?|own|started?) (a |my |the )?(business|company|firm)\b/i,
+    /\b(self.?employed|sole trader|limited company|ltd)\b/i,
+  ];
+  const tradeEstablished = tradePatterns.some(p => p.test(userMessages));
+  
+  // Team structure detection
+  const teamPatterns = [
+    /\b(solo|just me|on my own|by myself|one.?man)\b/i,
+    /\b(team|staff|employees?|lads?|guys|apprentice|mate|helper|subcontractor)\b/i,
+    /\b(we have|got|employ|hire)\s*\d+/i,
+    /\b(partner|wife|husband|family business)\b/i,
+  ];
+  const teamStructureEstablished = teamPatterns.some(p => p.test(userMessages));
+  
+  // Specific situation detection
+  const situationPatterns = [
+    /\b(problem|issue|struggle|stuck|can't|cannot|won't|failing|losing|behind|overwhelmed|stressed)\b/i,
+    /\b(too many|not enough|don't have|need more|running out)\b/i,
+    /\b(customer|client|job|quote|invoice|payment|booking|enquir)/i,
+    /\b(website|online|social media|google|marketing|advertising)\b/i,
+  ];
+  const situationEstablished = situationPatterns.some(p => p.test(userMessages));
+  
+  // Pressure point detection (time, money, stress, people)
+  const pressurePatterns = [
+    /\b(time|hours|evening|weekend|early|late|long day)\b/i,
+    /\b(money|cash|profit|margin|cost|expense|bill|payment|debt)\b/i,
+    /\b(stress|anxiety|worry|frustrated|overwhelmed|exhausted|burnt out)\b/i,
+    /\b(staff|team|customer|client|wife|family|kid)\b/i,
+  ];
+  const pressurePointEstablished = pressurePatterns.some(p => p.test(userMessages));
+  
+  return {
+    tradeEstablished,
+    teamStructureEstablished,
+    situationEstablished,
+    pressurePointEstablished,
+  };
+}
+
+function hasMinimumContext(context: DiscoveryContext): boolean {
+  // Require at least 2 of 4 context elements before offering guidance
+  const contextCount = [
+    context.tradeEstablished,
+    context.teamStructureEstablished,
+    context.situationEstablished,
+    context.pressurePointEstablished,
+  ].filter(Boolean).length;
+  
+  return contextCount >= 2;
+}
+
+// Cold question patterns (solution-seeking without context)
+function detectColdQuestion(content: string): boolean {
+  const coldPatterns = [
+    /^(what should i|should i|how do i|how can i|what's the best|which is better)/i,
+    /^(i need|i want|give me|tell me|help me with) (a |an |the )?(solution|answer|advice|recommendation)/i,
+    /^(fix|solve|sort out|help with) (my |the |this )/i,
+    /^(yes or no|is it|isn't it|should i or)/i,
+  ];
+  return coldPatterns.some(p => p.test(content.trim()));
+}
+
 // READINESS RESPONSE PATTERN - Enforcement prompt when readiness_lock = TRUE and chosenLane = null
 const READINESS_LOCK_INSTRUCTION = `READINESS LOCK ACTIVE — RULE A — The Readiness Lock (v1.2)
 
@@ -1265,6 +1356,27 @@ You don't need memory to continue here today. We can work through whatever's on 
         });
       }
       
+      // B4) DISCOVERY-FIRST ENFORCEMENT
+      // Detect cold questions when insufficient context has been established
+      const discoveryContext = detectDiscoveryContext(messages);
+      const hasSufficientContext = hasMinimumContext(discoveryContext);
+      const isColdQuestion = lastUserMessage && detectColdQuestion(lastUserMessage.content);
+      
+      // Log discovery context status
+      console.log(`[DISCOVERY_CONTEXT] trade=${discoveryContext.tradeEstablished} team=${discoveryContext.teamStructureEstablished} situation=${discoveryContext.situationEstablished} pressure=${discoveryContext.pressurePointEstablished} sufficient=${hasSufficientContext}`);
+      
+      // If cold question detected without sufficient context, redirect to discovery
+      if (isColdQuestion && !hasSufficientContext) {
+        console.log(`[DISCOVERY_REDIRECT] Cold question without context - redirecting to discovery`);
+        
+        appendTranscript(conversationId, "james", DISCOVERY_REDIRECT, stateData.state);
+        
+        return res.json({
+          content: DISCOVERY_REDIRECT,
+          conversationState: stateData,
+        });
+      }
+      
       // C) PAID VERSION CAPABILITY PAYLOAD HANDLER
       // Triggers when: eligibility TRUE + user accepts invitational phrase
       // Check if previous assistant message contained the invitational phrase
@@ -1411,7 +1523,36 @@ Examples: organisation, specialise, recognise, optimisation, behaviour (NOT orga
         ? `\n\nCRITICAL OVERRIDE: The opening contract has ALREADY been delivered. Do NOT include "Thanks for starting this..." or any part of the opening contract in your response. Proceed directly with your response for the current state.`
         : "";
       
-      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
+      // Discovery-first enforcement instruction
+      const discoveryFirstInstruction = `
+
+DISCOVERY-FIRST MODE (MANDATORY):
+You must establish basic context before offering options or guidance.
+
+Required context (conversational, not checklist):
+• Their trade or role
+• Whether solo or with a team
+• The specific situation they're dealing with
+• Where the pressure currently sits (time, money, stress, people)
+
+Current context status:
+• Trade: ${discoveryContext.tradeEstablished ? "established" : "unknown"}
+• Team: ${discoveryContext.teamStructureEstablished ? "established" : "unknown"}
+• Situation: ${discoveryContext.situationEstablished ? "established" : "unknown"}
+• Pressure: ${discoveryContext.pressurePointEstablished ? "established" : "unknown"}
+• Sufficient for guidance: ${hasSufficientContext ? "YES" : "NO - continue discovery"}
+
+${!hasSufficientContext ? `ACTIVE CONSTRAINT: You do NOT have enough context yet.
+Ask ONE discovery question per turn. Do not offer solutions, options, or guidance until context is sufficient.
+Do not explain why you're asking — just ask naturally.` : "Context sufficient — you may now offer guidance when appropriate."}
+
+TONE INVARIANTS (NON-NEGOTIABLE):
+• Calm, grounded, unhurried, non-defensive
+• No apologies
+• No policy narration
+• No self-referential explanations`;
+      
+      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}${discoveryFirstInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: "system", content: systemPrompt },

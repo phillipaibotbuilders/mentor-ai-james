@@ -741,16 +741,73 @@ function detectColdQuestion(content: string): boolean {
 // ========================================================================
 
 function detectExitIntent(content: string): boolean {
-  const exitPatterns = [
-    /^(thanks|thank you|cheers|ta),?\s*(that'?s all|i'?m done|that'?s enough|i'?ve got what i need|all good|good stuff|perfect|lovely|great)/i,
-    /^(that'?s all|i'?m done|that'?s enough|i'?ve got what i need|leave it there|stop|bye|goodbye|all good|cheers|ta)\.?$/i,
-    /^(ok|okay|alright|right),?\s*(thanks|cheers|ta|i'?m done|that'?s all|leave it)/i,
+  const trimmed = content.trim();
+  
+  // FALSE-POSITIVE GUARD: Question mark anywhere = NOT an exit (user wants more)
+  if (trimmed.includes("?")) {
+    return false;
+  }
+  
+  // FALSE-POSITIVE GUARD: Continuation cues anywhere = NOT an exit
+  const continuationCues = [
+    /\bbut\b/i,
+    /\bso\b(?!\s*long)/i,  // "so" but not "so long" (which is goodbye)
+    /\band\b/i,
+    /\balso\b/i,
+    /\bnext\b/i,
+    /\bwhat about\b/i,
+    /\bcan you\b/i,
+    /\bcould you\b/i,
+    /\bi need\b/i,
+    /\bhelp me\b/i,
+    /\bwhat do\b/i,
+    /\bhow do\b/i,
+    /\btell me\b/i,
+    /\bexplain\b/i,
+    /\bwhat if\b/i,
+    /\bactually\b/i,
+    /\bwait\b/i,
+    /\bhang on\b/i,
+    /\bone more\b/i,
+    /\banother\b/i,
+  ];
+  
+  if (continuationCues.some(p => p.test(trimmed))) {
+    return false;
+  }
+  
+  // EXPLICIT END PHRASES — high confidence exit (checked first)
+  const explicitEndPatterns = [
+    /\bthat'?s all\b/i,
+    /\bi'?m done\b/i,
+    /\bthat'?s enough\b/i,
+    /\bleave it there\b/i,
+    /\bstop\b/i,
+    /\bbye\b/i,
+    /\bgoodbye\b/i,
+    /\bgot to go\b/i,
+    /\bhave to run\b/i,
+    /\bneed to go\b/i,
+    /\bgotta go\b/i,
+    /\bso long\b/i,
+    /\bi'?ve got what i need\b/i,
+  ];
+  
+  if (explicitEndPatterns.some(p => p.test(trimmed))) {
+    return true;
+  }
+  
+  // AFFIRMATION-ONLY patterns (lower confidence) — must be end of message
+  const affirmationOnlyPatterns = [
+    /^(thanks|thank you|cheers|ta)\.?$/i,
+    /^(brilliant|perfect|lovely|great),?\s*(thanks|cheers|ta)?\.?$/i,
+    /^(ok|okay|alright|right),?\s*(thanks|cheers|ta)\.?$/i,
     /^(i think i'?m good|i'?m all set|i'?m sorted|that'?ll do|that works)\.?$/i,
     /^(no more questions|nothing else|that covers it)\.?$/i,
-    /\b(got to go|have to run|need to go|gotta go)\b/i,
-    /^(brilliant|perfect|lovely|great),?\s*(thanks|cheers|ta)?\.?$/i,
+    /^(all good|good stuff)\.?$/i,
   ];
-  return exitPatterns.some(p => p.test(content.trim()));
+  
+  return affirmationOnlyPatterns.some(p => p.test(trimmed));
 }
 
 // Canonical close validation - ensures no questions and proper structure

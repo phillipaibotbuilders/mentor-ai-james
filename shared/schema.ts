@@ -37,6 +37,8 @@ export interface ConversationStateData {
   chosenLane: ChosenLane; // null | 2 | 3 - once set, lock drops
   userExperienceTier: UserExperienceTier; // FREE | PAID_27 | PAID_67 | UNKNOWN
   readinessTriggeredAtTurn: number | null; // Turn index when readiness first triggered (for late-readiness interrupt)
+  awaitingExploreChoice: boolean; // Execution invite: waiting for "explore now" vs "return later" choice
+  awaitingWebsiteQuestion: boolean; // Execution invite: waiting for website control answer
 }
 
 export const users = pgTable("users", {

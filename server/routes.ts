@@ -770,12 +770,43 @@ YOUR RESPONSE MUST:
 2) Explain why execution support matters now: "At this point, the thinking is clear — the risk is in losing momentum or making avoidable errors during implementation."
 3) Name TradieConnect ONCE: "TradieConnect is the doing arm — it handles execution, not decisions. It exists to carry out what you've already decided."
 4) Explicitly state no obligation: "There's no obligation to use it. You can implement this yourself, use someone else, or pause entirely. The choice stays with you."
+5) End with a TIME-CHOICE FORK: "Would you like to explore the doing option now, or return another day when you're ready?"
 
 CONSTRAINTS:
 • Name TradieConnect exactly once
 • No upselling, no persuasion
 • Factual framing only
-• Do NOT loop back to abstract clarification`;
+• Do NOT loop back to abstract clarification
+• The time-choice fork MUST be the last sentence`;
+
+// Explore choice detection patterns
+function detectExploreNowChoice(content: string): boolean {
+  const exploreNowPatterns = [
+    /\b(yes|yeah|yep|sure|ok|okay|alright|go ahead|let'?s do it|now|explore|tell me more|show me)\b/i,
+    /\b(explore.*now|now.*explore|do it now|let'?s see|want to know|interested)\b/i,
+    /\b(what'?s next|how does it work|how do i start|sign me up)\b/i,
+  ];
+  return exploreNowPatterns.some(p => p.test(content.trim()));
+}
+
+function detectReturnLaterChoice(content: string): boolean {
+  const returnLaterPatterns = [
+    /\b(later|another day|not now|not today|come back|return|think about it|need time)\b/i,
+    /\b(no|nah|not yet|maybe later|i'?ll think)\b/i,
+  ];
+  return returnLaterPatterns.some(p => p.test(content.trim()));
+}
+
+// Website control question instruction
+const WEBSITE_CONTROL_QUESTION = `WEBSITE CONTROL QUESTION — Binary Fork
+
+The user has chosen to explore the doing option now.
+
+Ask this exact question (or close paraphrase):
+"Do you currently own and can directly control the content and pricing on your website?"
+
+This is a binary question. Wait for the user's answer.
+Do NOT explain anything else. Just ask the question.`;
 
 // ========================================================================
 // EXIT INTENT DETECTION — Server-Authoritative
@@ -1410,6 +1441,8 @@ export async function registerRoutes(
         chosenLane: null,
         userExperienceTier: "UNKNOWN",
         readinessTriggeredAtTurn: null,
+        awaitingExploreChoice: false,
+        awaitingWebsiteQuestion: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -1644,6 +1677,88 @@ Keep it brief and conversational.`;
       
       const executionInviteDetected = lastUserMessage && detectExecutionInvite(lastUserMessage.content);
       
+      // ========================================================================
+      // EXPLORE CHOICE HANDLER — Awaiting user response to time-choice fork
+      // ========================================================================
+      
+      if (stateData.awaitingExploreChoice && lastUserMessage) {
+        const exploreNow = detectExploreNowChoice(lastUserMessage.content);
+        const returnLater = detectReturnLaterChoice(lastUserMessage.content);
+        
+        if (exploreNow) {
+          console.log(`[EXPLORE_CHOICE_NOW] conversationId=${conversationId}`);
+          stateData.awaitingExploreChoice = false;
+          stateData.awaitingWebsiteQuestion = true;
+          setConversationState(conversationId, stateData, messages);
+          
+          // Ask the website control question
+          const websiteQuestionPrompt = `${JAMES_DOCTRINE}\n\n${WEBSITE_CONTROL_QUESTION}`;
+          
+          const websiteMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+            { role: "system", content: websiteQuestionPrompt },
+            ...messages.map((m: { role: string; content: string }) => ({
+              role: m.role as "user" | "assistant",
+              content: m.content,
+            })),
+          ];
+          
+          const websiteResponse = await openai.chat.completions.create({
+            model: "gpt-4.1-mini",
+            messages: websiteMessages,
+            stream: false,
+            max_completion_tokens: 100,
+          });
+          
+          const websiteContent = websiteResponse.choices[0]?.message?.content || 
+            "Do you currently own and can directly control the content and pricing on your website?";
+          
+          console.log(`[WEBSITE_QUESTION_ASKED] conversationId=${conversationId}`);
+          appendTranscript(conversationId, "james", websiteContent, stateData.state);
+          
+          return res.json({
+            content: websiteContent,
+            conversationState: stateData,
+          });
+        }
+        
+        if (returnLater) {
+          console.log(`[EXPLORE_CHOICE_LATER] conversationId=${conversationId}`);
+          stateData.awaitingExploreChoice = false;
+          setConversationState(conversationId, stateData, messages);
+          
+          const returnLaterContent = "No problem. You know where to find me when you're ready.";
+          appendTranscript(conversationId, "james", returnLaterContent, stateData.state);
+          
+          return res.json({
+            content: returnLaterContent,
+            conversationState: stateData,
+          });
+        }
+        
+        // Ambiguous response - re-present the fork
+        console.log(`[EXPLORE_CHOICE_AMBIGUOUS] conversationId=${conversationId}`);
+        const clarifyContent = "Just to be clear: would you like to explore the doing option now, or come back another day?";
+        appendTranscript(conversationId, "james", clarifyContent, stateData.state);
+        
+        return res.json({
+          content: clarifyContent,
+          conversationState: stateData,
+        });
+      }
+      
+      // ========================================================================
+      // WEBSITE QUESTION HANDLER — Awaiting user response to website control question
+      // ========================================================================
+      
+      if (stateData.awaitingWebsiteQuestion && lastUserMessage) {
+        console.log(`[WEBSITE_QUESTION_ANSWERED] conversationId=${conversationId} answer="${lastUserMessage.content}"`);
+        stateData.awaitingWebsiteQuestion = false;
+        setConversationState(conversationId, stateData, messages);
+        
+        // Process continues with normal flow - the website answer is now in context
+        // Fall through to normal processing with the answer captured
+      }
+      
       if (executionInviteDetected) {
         console.log(`[EXECUTION_INVITE_DETECTED] conversationId=${conversationId} state=${stateData.state}`);
         
@@ -1662,12 +1777,16 @@ Keep it brief and conversational.`;
           model: "gpt-4.1-mini",
           messages: execMessages,
           stream: false,
-          max_completion_tokens: 300,
+          max_completion_tokens: 350,
         });
         
         const execContent = execResponse.choices[0]?.message?.content || "";
         
-        console.log(`[EXECUTION_INVITE_RESPONSE] conversationId=${conversationId}`);
+        // Set flag to await explore choice
+        stateData.awaitingExploreChoice = true;
+        setConversationState(conversationId, stateData, messages);
+        
+        console.log(`[EXECUTION_INVITE_RESPONSE] conversationId=${conversationId} awaitingExploreChoice=true`);
         appendTranscript(conversationId, "james", execContent, stateData.state);
         
         return res.json({

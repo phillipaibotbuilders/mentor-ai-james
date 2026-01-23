@@ -737,6 +737,47 @@ function detectColdQuestion(content: string): boolean {
 }
 
 // ========================================================================
+// EXECUTION INVITE DETECTION — User explicitly asks for implementation support
+// ========================================================================
+
+function detectExecutionInvite(content: string): boolean {
+  const trimmed = content.trim().toLowerCase();
+  
+  const executionInvitePatterns = [
+    /do you have (something|anything|a service|a tool) to help me (implement|execute|do|build|set up)/i,
+    /is there (a service|something|someone|a tool) that can (do|help|implement|execute|build)/i,
+    /can (someone|something|you) help me (execute|implement|do|build|actually do)/i,
+    /how do i (actually|really) (get this done|do this|implement|execute)/i,
+    /i need help (doing|implementing|executing|building|setting up)/i,
+    /help me (do|implement|execute|build) (this|it)/i,
+    /i('m| am) (ready to|want to) (do|implement|execute|build|act)/i,
+    /enough (thinking|talking),? (let'?s|i want to|time to) (do|act|implement|execute)/i,
+    /can (you|someone) (just |actually )?(do|implement|execute|build) (this|it) for me/i,
+    /i don'?t want to think.*(do|action|implement|execute)/i,
+    /is there an? (execution|implementation|doing) (arm|service|option|support)/i,
+  ];
+  
+  return executionInvitePatterns.some(p => p.test(trimmed));
+}
+
+// Execution invite instruction (injected when detected)
+const EXECUTION_INVITE_INSTRUCTION = `EXECUTION INVITE DETECTED — Use Template B (Readiness Signal)
+
+The user has explicitly asked for implementation support. This BYPASSES further clarification loops.
+
+YOUR RESPONSE MUST:
+1) Name the shift: "You've moved from deciding to doing."
+2) Explain why execution support matters now: "At this point, the thinking is clear — the risk is in losing momentum or making avoidable errors during implementation."
+3) Name TradieConnect ONCE: "TradieConnect is the doing arm — it handles execution, not decisions. It exists to carry out what you've already decided."
+4) Explicitly state no obligation: "There's no obligation to use it. You can implement this yourself, use someone else, or pause entirely. The choice stays with you."
+
+CONSTRAINTS:
+• Name TradieConnect exactly once
+• No upselling, no persuasion
+• Factual framing only
+• Do NOT loop back to abstract clarification`;
+
+// ========================================================================
 // EXIT INTENT DETECTION — Server-Authoritative
 // ========================================================================
 
@@ -1593,6 +1634,44 @@ Keep it brief and conversational.`;
         
         return res.json({
           content: closeContent,
+          conversationState: stateData,
+        });
+      }
+      
+      // ========================================================================
+      // EXECUTION INVITE — Bypass clarification loops, name TradieConnect once
+      // ========================================================================
+      
+      const executionInviteDetected = lastUserMessage && detectExecutionInvite(lastUserMessage.content);
+      
+      if (executionInviteDetected) {
+        console.log(`[EXECUTION_INVITE_DETECTED] conversationId=${conversationId} state=${stateData.state}`);
+        
+        // Generate response using Template B (Readiness Signal)
+        const execInvitePrompt = `${JAMES_DOCTRINE}\n\n${EXECUTION_INVITE_INSTRUCTION}`;
+        
+        const execMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+          { role: "system", content: execInvitePrompt },
+          ...messages.map((m: { role: string; content: string }) => ({
+            role: m.role as "user" | "assistant",
+            content: m.content,
+          })),
+        ];
+        
+        const execResponse = await openai.chat.completions.create({
+          model: "gpt-4.1-mini",
+          messages: execMessages,
+          stream: false,
+          max_completion_tokens: 300,
+        });
+        
+        const execContent = execResponse.choices[0]?.message?.content || "";
+        
+        console.log(`[EXECUTION_INVITE_RESPONSE] conversationId=${conversationId}`);
+        appendTranscript(conversationId, "james", execContent, stateData.state);
+        
+        return res.json({
+          content: execContent,
           conversationState: stateData,
         });
       }

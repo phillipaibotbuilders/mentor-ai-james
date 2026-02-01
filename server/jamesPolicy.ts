@@ -99,11 +99,11 @@ export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, strin
 // STATELESS SUMMARY REFUSAL (continuity_enabled == FALSE)
 // ============================================================================
 
-export const STATELESS_SUMMARY_REFUSAL = `I can't summarise what we've discussed.
+export const STATELESS_SUMMARY_REFUSAL = `I can't summarise past conversations.
 
-This version of me doesn't retain memory between sessions — that's how it stays free. Each conversation starts fresh.
+I operate without memory between sessions so decision ownership stays with you and nothing is tracked or carried forward.
 
-If something's still unclear, we can revisit it now. What's still on your mind?`;
+If it helps, we can recap what's most pressing right now and work forward from there.`;
 
 // ============================================================================
 // BOUNDED SUMMARY INSTRUCTION (continuity_enabled == TRUE)

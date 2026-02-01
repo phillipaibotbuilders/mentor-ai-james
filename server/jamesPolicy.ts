@@ -1,4 +1,4 @@
-import { ConversationStateType, ConversationState } from "@shared/schema";
+import { ConversationStateType, ConversationState, TraderState, FeatureFlags } from "@shared/schema";
 
 export type PolicyResult =
   | { ok: true; text: string }
@@ -13,9 +13,10 @@ export type PolicyResult =
 
 export type ExecutionCapability = "OFF" | "LIMITED";
 
-// Feature flags (server-side config)
-export const FEATURE_FLAGS = {
-  quote_drafting: false, // When ON, allows LIMITED execution in Verified states
+// Default feature flags (for reference, actual flags come from session)
+export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  quote_drafting: false,
+  continuity_enabled: false,
 };
 
 // Discovery states = execution OFF
@@ -37,11 +38,22 @@ const VERIFIED_STATES: ConversationStateType[] = [
   ConversationState.POST_OVERVIEW_QA,
 ];
 
-export function getExecutionCapability(state: ConversationStateType): ExecutionCapability {
+// Trader state mapping from conversation state
+export function deriveTraderState(state: ConversationStateType): TraderState {
+  if (DISCOVERY_STATES.includes(state)) return "Discovery";
+  if (GUTCHECK_STATES.includes(state)) return "GutCheck";
+  if (VERIFIED_STATES.includes(state)) return "Verified";
+  return "Discovery"; // Default to Discovery
+}
+
+export function getExecutionCapability(
+  state: ConversationStateType,
+  featureFlags: FeatureFlags = DEFAULT_FEATURE_FLAGS
+): ExecutionCapability {
   if (DISCOVERY_STATES.includes(state) || GUTCHECK_STATES.includes(state)) {
     return "OFF";
   }
-  if (VERIFIED_STATES.includes(state) && FEATURE_FLAGS.quote_drafting) {
+  if (VERIFIED_STATES.includes(state) && featureFlags.quote_drafting) {
     return "LIMITED";
   }
   return "OFF"; // Default to OFF

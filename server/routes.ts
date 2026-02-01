@@ -17,6 +17,7 @@ import {
   STATELESS_SUMMARY_REFUSAL,
   BOUNDED_SUMMARY_INSTRUCTION,
   COMMERCIAL_BLOCK_RESPONSE,
+  deriveTraderState,
   type ExecutionRequestType 
 } from "./jamesPolicy";
 
@@ -1441,7 +1442,26 @@ export async function registerRoutes(
 
       // Get or initialize server-side authoritative state (with TTL check)
       let stateData: ConversationStateData = getConversationState(conversationId) || {
+        // Core state
         state: ConversationState.OPENING_CONTRACT,
+        trader_state: "Discovery" as const,
+        
+        // Feature flags (derived from tier)
+        feature_flags: {
+          quote_drafting: false,
+          continuity_enabled: false,
+        },
+        
+        // Discovery tracking
+        discovery: {
+          buckets_captured: 0,
+          discovery_complete: false,
+        },
+        
+        // Commercial gate
+        userAskedAboutOptions: false,
+        
+        // Legacy/internal flags
         assetReviewed: false,
         commercialPatternVisible: false,
         realityCapturedBuckets: [],
@@ -1455,7 +1475,6 @@ export async function registerRoutes(
         readinessTriggeredAtTurn: null,
         awaitingExploreChoice: false,
         awaitingWebsiteQuestion: false,
-        userAskedAboutOptions: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -1790,7 +1809,7 @@ Keep it brief and conversational.`;
         
         // Check for commercial questions
         const isCommercialQuestion = detectCommercialQuestion(lastUserMessage.content);
-        const discoveryComplete = stateData.realityCapturedBuckets.length >= 2; // At least 2 buckets captured
+        const discoveryComplete = stateData.discovery.discovery_complete; // buckets_captured >= 2
         
         if (isCommercialQuestion && (!discoveryComplete || !stateData.userAskedAboutOptions)) {
           console.log(`[COMMERCIAL_QUESTION_BLOCKED] discovery=${discoveryComplete} askedOptions=${stateData.userAskedAboutOptions} conversationId=${conversationId}`);
@@ -1813,11 +1832,11 @@ Keep it brief and conversational.`;
       
       if (lastUserMessage) {
         const executionRequest = detectExecutionRequest(lastUserMessage.content);
-        const executionCapability = getExecutionCapability(stateData.state);
+        const executionCapability = getExecutionCapability(stateData.state, stateData.feature_flags);
         
         // Special handling for summary requests based on continuity_enabled
         if (executionRequest === "summary") {
-          const continuityEnabled = stateData.userExperienceTier === "PAID_27" || stateData.userExperienceTier === "PAID_67";
+          const continuityEnabled = stateData.feature_flags.continuity_enabled;
           
           if (!continuityEnabled) {
             // continuity_enabled == FALSE → STATELESS_SUMMARY_REFUSAL → STOP

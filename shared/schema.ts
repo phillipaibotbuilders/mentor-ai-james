@@ -3,7 +3,12 @@ import { pgTable, text, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Conversation state enum for James state machine
+// ============================================================================
+// TRADER STATE (Simplified 3-state model)
+// ============================================================================
+export type TraderState = "Discovery" | "GutCheck" | "Verified";
+
+// Conversation state enum for James state machine (internal flow)
 export const ConversationState = {
   OPENING_CONTRACT: "OPENING_CONTRACT",
   GROUNDING: "GROUNDING",
@@ -23,23 +28,51 @@ export type UserExperienceTier = "FREE" | "PAID_27" | "PAID_67" | "UNKNOWN";
 // Chosen lane type
 export type ChosenLane = null | 2 | 3;
 
+// ============================================================================
+// SESSION MODEL
+// ============================================================================
+
+// Feature flags (per-session, derived from tier)
+export interface FeatureFlags {
+  quote_drafting: boolean;     // paid + enabled
+  continuity_enabled: boolean; // memory on/off
+}
+
+// Discovery state
+export interface DiscoveryState {
+  buckets_captured: number;    // integer count
+  discovery_complete: boolean; // derived: buckets_captured >= 2
+}
+
 // Conversation state with flags
 export interface ConversationStateData {
+  // Core state
   state: ConversationStateType;
+  trader_state: TraderState;
+  
+  // Feature flags
+  feature_flags: FeatureFlags;
+  
+  // Discovery tracking
+  discovery: DiscoveryState;
+  
+  // Commercial gate
+  userAskedAboutOptions: boolean;
+  
+  // Legacy/internal flags (to be migrated)
   assetReviewed: boolean;
   commercialPatternVisible: boolean;
-  realityCapturedBuckets: string[];
+  realityCapturedBuckets: string[]; // deprecated: use discovery.buckets_captured
   overviewOffered: boolean;
   overviewAccepted: boolean;
-  openingDelivered: boolean; // Sticky flag: opening contract sent only once
-  awaitingOverviewConsent: boolean; // Consent gating: true after overview offer, false after accept/decline
-  readinessLock: boolean; // RULE A v1.3: When true, James must present lanes. Stays until lane choice or de-escalation.
-  chosenLane: ChosenLane; // null | 2 | 3 - once set, lock drops
-  userExperienceTier: UserExperienceTier; // FREE | PAID_27 | PAID_67 | UNKNOWN
-  readinessTriggeredAtTurn: number | null; // Turn index when readiness first triggered (for late-readiness interrupt)
-  awaitingExploreChoice: boolean; // Execution invite: waiting for "explore now" vs "return later" choice
-  awaitingWebsiteQuestion: boolean; // Execution invite: waiting for website control answer
-  userAskedAboutOptions: boolean; // Commercial gate: user has explicitly asked about options/services
+  openingDelivered: boolean;
+  awaitingOverviewConsent: boolean;
+  readinessLock: boolean;
+  chosenLane: ChosenLane;
+  userExperienceTier: UserExperienceTier;
+  readinessTriggeredAtTurn: number | null;
+  awaitingExploreChoice: boolean;
+  awaitingWebsiteQuestion: boolean;
 }
 
 export const users = pgTable("users", {

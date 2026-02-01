@@ -90,7 +90,7 @@ export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, strin
   script: "I don't write messages or scripts. Those are your words, not mine. What's the conversation you're trying to navigate?",
   plan: "Plans are decisions in disguise — they lock you in before you're ready. What's the pressure that's making you want a plan right now?",
   template: "Templates belong to the doing side, not the thinking side. What's the situation that's made you feel you need one?",
-  legal: "That's a question for a solicitor, not me. I can help you think through the situation, but the legal call isn't mine to make. What's happening?",
+  legal: "I can't help with legal, tax, safety, or compliance advice.\n\nThat's something only a qualified professional — like a solicitor, accountant, regulator, or trade body — can advise on responsibly.\n\nIf you want, we can talk through what decision you're facing so you know what to ask them.",
   financial: "Pricing decisions stay with you — I can't tell you what to charge. What's making this pricing question feel hard?",
   summary: "I don't do summaries. If something's unclear, we can revisit it. What's still on your mind?",
 };

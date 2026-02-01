@@ -39,6 +39,7 @@ export interface ConversationStateData {
   readinessTriggeredAtTurn: number | null; // Turn index when readiness first triggered (for late-readiness interrupt)
   awaitingExploreChoice: boolean; // Execution invite: waiting for "explore now" vs "return later" choice
   awaitingWebsiteQuestion: boolean; // Execution invite: waiting for website control answer
+  userAskedAboutOptions: boolean; // Commercial gate: user has explicitly asked about options/services
 }
 
 export const users = pgTable("users", {

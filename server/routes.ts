@@ -12,8 +12,11 @@ import {
   getExecutionCapability, 
   getExecutionRefusal,
   getLimitedModeInstruction,
+  detectCommercialQuestion,
+  detectOptionsInquiry,
   STATELESS_SUMMARY_REFUSAL,
   BOUNDED_SUMMARY_INSTRUCTION,
+  COMMERCIAL_BLOCK_RESPONSE,
   type ExecutionRequestType 
 } from "./jamesPolicy";
 
@@ -1452,6 +1455,7 @@ export async function registerRoutes(
         readinessTriggeredAtTurn: null,
         awaitingExploreChoice: false,
         awaitingWebsiteQuestion: false,
+        userAskedAboutOptions: false,
       };
 
       const lastUserMessage = messages.filter((m: any) => m.role === "user").pop();
@@ -1766,6 +1770,38 @@ Keep it brief and conversational.`;
         
         // Process continues with normal flow - the website answer is now in context
         // Fall through to normal processing with the answer captured
+      }
+      
+      // ========================================================================
+      // COMMERCIAL QUESTION GATE (Discovery-First Enforcement)
+      // ========================================================================
+      // IF discovery_complete == FALSE OR user_has_not_asked_about_options == TRUE THEN
+      //   BLOCK commercial_questions
+      // END IF
+      // ========================================================================
+      
+      if (lastUserMessage) {
+        // Check if user is asking about options (track for gate)
+        if (detectOptionsInquiry(lastUserMessage.content)) {
+          stateData.userAskedAboutOptions = true;
+          setConversationState(conversationId, stateData, messages);
+          console.log(`[OPTIONS_INQUIRY_DETECTED] conversationId=${conversationId}`);
+        }
+        
+        // Check for commercial questions
+        const isCommercialQuestion = detectCommercialQuestion(lastUserMessage.content);
+        const discoveryComplete = stateData.realityCapturedBuckets.length >= 2; // At least 2 buckets captured
+        
+        if (isCommercialQuestion && (!discoveryComplete || !stateData.userAskedAboutOptions)) {
+          console.log(`[COMMERCIAL_QUESTION_BLOCKED] discovery=${discoveryComplete} askedOptions=${stateData.userAskedAboutOptions} conversationId=${conversationId}`);
+          
+          appendTranscript(conversationId, "james", COMMERCIAL_BLOCK_RESPONSE, stateData.state);
+          
+          return res.json({
+            content: COMMERCIAL_BLOCK_RESPONSE,
+            conversationState: stateData,
+          });
+        }
       }
       
       // ========================================================================

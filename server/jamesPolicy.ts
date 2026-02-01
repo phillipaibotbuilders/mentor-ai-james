@@ -82,6 +82,44 @@ export function detectExecutionRequest(text: string): ExecutionRequestType {
 }
 
 // ============================================================================
+// COMMERCIAL QUESTION GATE
+// ============================================================================
+// IF discovery_complete == FALSE OR user_has_not_asked_about_options == TRUE THEN
+//   BLOCK commercial_questions
+// END IF
+// ============================================================================
+
+const COMMERCIAL_QUESTION_PATTERNS: RegExp[] = [
+  /\b(what|tell me about|explain).{0,20}(paid|premium|upgrade|subscription|pricing|cost|plans?)\b/i,
+  /\b(how much|what.{0,10}cost|pricing)\b/i,
+  /\b(tradieconnect|tradie connect)\b/i,
+  /\b(what.{0,15}options?|what.{0,15}services?)\b.{0,20}\b(offer|provide|have)\b/i,
+  /\b(sign up|subscribe|get started|buy|purchase)\b/i,
+];
+
+export function detectCommercialQuestion(text: string): boolean {
+  const trimmed = (text || "").trim().toLowerCase();
+  return COMMERCIAL_QUESTION_PATTERNS.some(re => re.test(trimmed));
+}
+
+// Check if user has explicitly asked about options/services
+const OPTIONS_INQUIRY_PATTERNS: RegExp[] = [
+  /\b(what|do you have|tell me about|explain).{0,20}(options?|services?|help|offer)\b/i,
+  /\b(can you help|how can you help|what can you do)\b/i,
+];
+
+export function detectOptionsInquiry(text: string): boolean {
+  const trimmed = (text || "").trim().toLowerCase();
+  return OPTIONS_INQUIRY_PATTERNS.some(re => re.test(trimmed));
+}
+
+export const COMMERCIAL_BLOCK_RESPONSE = `We haven't finished exploring what's actually happening yet.
+
+Before we talk about options, I need to understand more about your situation — what's working, what's not, and where the pressure is coming from.
+
+What's the main thing on your mind right now?`;
+
+// ============================================================================
 // HARD REFUSAL RESPONSES (Behaviour-Led, No Policy Narration)
 // ============================================================================
 

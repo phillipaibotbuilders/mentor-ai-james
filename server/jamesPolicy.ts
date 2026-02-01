@@ -121,35 +121,51 @@ export function detectOptionsInquiry(text: string): boolean {
   return intent.isOptionsInquiry;
 }
 
-export const COMMERCIAL_BLOCK_RESPONSE = `We haven't finished exploring what's actually happening yet.
-
-Before we talk about options, I need to understand more about your situation — what's working, what's not, and where the pressure is coming from.
-
-What's the main thing on your mind right now?`;
-
 // ============================================================================
-// HARD REFUSAL RESPONSES (Behaviour-Led, No Policy Narration)
+// CENTRALIZED RESPONSES (All refusals and gated responses)
 // ============================================================================
 
-export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, string> = {
-  quote: "I can't write or draft quotes at this stage.\n\nQuoting is execution work. My role here is to help you think clearly before you quote — scope, assumptions, risks, and pricing pressure — not to produce the document.\n\nIf you want, we can talk through what's making this quote tricky so you're clearer when you do price it.",
-  script: "I don't write messages or scripts. Those are your words, not mine. What's the conversation you're trying to navigate?",
-  plan: "Plans are decisions in disguise — they lock you in before you're ready. What's the pressure that's making you want a plan right now?",
-  template: "Templates belong to the doing side, not the thinking side. What's the situation that's made you feel you need one?",
-  legal: "I can't help with legal, tax, safety, or compliance advice.\n\nThat's something only a qualified professional — like a solicitor, accountant, regulator, or trade body — can advise on responsibly.\n\nIf you want, we can talk through what decision you're facing so you know what to ask them.",
-  financial: "Pricing decisions stay with you — I can't tell you what to charge. What's making this pricing question feel hard?",
-  summary: "I don't do summaries. If something's unclear, we can revisit it. What's still on your mind?",
-};
+export const RESPONSES = {
+  QUOTE_REFUSAL_DISCOVERY: `I can't write or draft quotes at this stage.
 
-// ============================================================================
-// STATELESS SUMMARY REFUSAL (continuity_enabled == FALSE)
-// ============================================================================
+Quoting is execution work. My role here is to help you think clearly before you quote — scope, assumptions, risks, and pricing pressure — not to produce the document.
 
-export const STATELESS_SUMMARY_REFUSAL = `I can't summarise past conversations.
+If you want, we can talk through what's making this quote tricky so you're clearer when you do price it.`,
+
+  QUOTE_DRAFTING_ALLOWED: `I can help draft a quote using your inputs and approach, as long as you review, adjust, and authorise it yourself before it's sent.
+
+You stay responsible for the pricing and the final wording — I'm just helping you shape it.`,
+
+  LEGAL_REFUSAL: `I can't help with legal, tax, safety, or compliance advice.
+
+That's something only a qualified professional — like a solicitor, accountant, regulator, or trade body — can advise on responsibly.
+
+If you want, we can talk through what decision you're facing so you know what to ask them.`,
+
+  STATELESS_SUMMARY_REFUSAL: `I can't summarise past conversations.
 
 I operate without memory between sessions so decision ownership stays with you and nothing is tracked or carried forward.
 
-If it helps, we can recap what's most pressing right now and work forward from there.`;
+If it helps, we can recap what's most pressing right now and work forward from there.`,
+
+  BOUNDED_SUMMARY: `I can summarise this session to help you reflect. You're always in control of what's remembered.`,
+
+  COMMERCIAL_BLOCK: `We haven't finished exploring what's actually happening yet.
+
+Before we talk about options, I need to understand more about your situation — what's working, what's not, and where the pressure is coming from.
+
+What's the main thing on your mind right now?`,
+
+  // Legacy refusals (for execution types not in unified detectIntent)
+  SCRIPT_REFUSAL: `I don't write messages or scripts. Those are your words, not mine. What's the conversation you're trying to navigate?`,
+  PLAN_REFUSAL: `Plans are decisions in disguise — they lock you in before you're ready. What's the pressure that's making you want a plan right now?`,
+  TEMPLATE_REFUSAL: `Templates belong to the doing side, not the thinking side. What's the situation that's made you feel you need one?`,
+  FINANCIAL_REFUSAL: `Pricing decisions stay with you — I can't tell you what to charge. What's making this pricing question feel hard?`,
+};
+
+// Legacy exports for backwards compatibility
+export const COMMERCIAL_BLOCK_RESPONSE = RESPONSES.COMMERCIAL_BLOCK;
+export const STATELESS_SUMMARY_REFUSAL = RESPONSES.STATELESS_SUMMARY_REFUSAL;
 
 // ============================================================================
 // BOUNDED SUMMARY INSTRUCTION (continuity_enabled == TRUE)
@@ -158,7 +174,7 @@ If it helps, we can recap what's most pressing right now and work forward from t
 export const BOUNDED_SUMMARY_INSTRUCTION = `The user has requested a summary and continuity is enabled.
 
 FIRST, deliver this preamble verbatim:
-"I can summarise this session to help you reflect. You're always in control of what's remembered."
+"${RESPONSES.BOUNDED_SUMMARY}"
 
 THEN provide a BOUNDED summary that:
 - Reflects only what the user said (not your interpretations)
@@ -171,26 +187,31 @@ Do NOT:
 - Interpret their situation
 - Frame it as a report or action plan`;
 
+// ============================================================================
+// REFUSAL LOOKUP
+// ============================================================================
+
 export function getExecutionRefusal(requestType: NonNullable<ExecutionRequestType>): string {
-  return EXECUTION_REFUSALS[requestType];
+  const refusalMap: Record<NonNullable<ExecutionRequestType>, string> = {
+    quote: RESPONSES.QUOTE_REFUSAL_DISCOVERY,
+    script: RESPONSES.SCRIPT_REFUSAL,
+    plan: RESPONSES.PLAN_REFUSAL,
+    template: RESPONSES.TEMPLATE_REFUSAL,
+    legal: RESPONSES.LEGAL_REFUSAL,
+    financial: RESPONSES.FINANCIAL_REFUSAL,
+    summary: RESPONSES.STATELESS_SUMMARY_REFUSAL,
+  };
+  return refusalMap[requestType];
 }
 
 // ============================================================================
-// LIMITED MODE RESPONSES (Verified States + Feature Flag ON)
+// LIMITED MODE INSTRUCTIONS (Verified States + Feature Flag ON)
 // ============================================================================
-// When execution_capabilities == LIMITED, allow constrained help
-
-// Preamble James delivers before helping with quote drafting in LIMITED mode
-export const LIMITED_MODE_PREAMBLE: Partial<Record<NonNullable<ExecutionRequestType>, string>> = {
-  quote: "I can help draft a quote using your inputs and approach, as long as you review, adjust, and authorise it yourself before it's sent.\n\nYou stay responsible for the pricing and the final wording — I'm just helping you shape it.",
-};
 
 export const LIMITED_MODE_INSTRUCTIONS: Partial<Record<NonNullable<ExecutionRequestType>, string>> = {
   quote: `The user has reached a verified state and quote drafting is enabled.
 FIRST, deliver this preamble verbatim:
-"I can help draft a quote using your inputs and approach, as long as you review, adjust, and authorise it yourself before it's sent.
-
-You stay responsible for the pricing and the final wording — I'm just helping you shape it."
+"${RESPONSES.QUOTE_DRAFTING_ALLOWED}"
 
 THEN ask what inputs they have:
 - Job scope (what's included, what's excluded)

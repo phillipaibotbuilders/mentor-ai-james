@@ -86,7 +86,7 @@ export function detectExecutionRequest(text: string): ExecutionRequestType {
 // ============================================================================
 
 export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, string> = {
-  quote: "Writing quotes is execution work — I help with the thinking before you quote, not the document itself. What's the situation behind this job that's making the pricing feel uncertain?",
+  quote: "I can't write or draft quotes at this stage.\n\nQuoting is execution work. My role here is to help you think clearly before you quote — scope, assumptions, risks, and pricing pressure — not to produce the document.\n\nIf you want, we can talk through what's making this quote tricky so you're clearer when you do price it.",
   script: "I don't write messages or scripts. Those are your words, not mine. What's the conversation you're trying to navigate?",
   plan: "Plans are decisions in disguise — they lock you in before you're ready. What's the pressure that's making you want a plan right now?",
   template: "Templates belong to the doing side, not the thinking side. What's the situation that's made you feel you need one?",

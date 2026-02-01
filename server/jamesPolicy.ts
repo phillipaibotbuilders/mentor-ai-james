@@ -1,6 +1,107 @@
+import { ConversationStateType, ConversationState } from "@shared/schema";
+
 export type PolicyResult =
   | { ok: true; text: string }
   | { ok: false; reason: string; repairPrompt: string };
+
+// ============================================================================
+// EXECUTION CAPABILITIES GATE (State-Based)
+// ============================================================================
+// IF trader_state IN ["Discovery", "GutCheck"] THEN execution_capabilities = OFF
+// ELSE IF trader_state == "Verified" AND feature_flags.quote_drafting == ON THEN LIMITED
+// ============================================================================
+
+export type ExecutionCapability = "OFF" | "LIMITED";
+
+// Feature flags (server-side config)
+export const FEATURE_FLAGS = {
+  quote_drafting: false, // When ON, allows LIMITED execution in Verified states
+};
+
+// Discovery states = execution OFF
+const DISCOVERY_STATES: ConversationStateType[] = [
+  ConversationState.OPENING_CONTRACT,
+  ConversationState.GROUNDING,
+  ConversationState.REALITY_CAPTURE,
+];
+
+// GutCheck states = execution OFF
+const GUTCHECK_STATES: ConversationStateType[] = [
+  ConversationState.AUTHORITY_CHECK,
+];
+
+// Verified states = execution LIMITED (if feature flag ON)
+const VERIFIED_STATES: ConversationStateType[] = [
+  ConversationState.MENTOR_MODE,
+  ConversationState.SYNTHESIS,
+  ConversationState.POST_OVERVIEW_QA,
+];
+
+export function getExecutionCapability(state: ConversationStateType): ExecutionCapability {
+  if (DISCOVERY_STATES.includes(state) || GUTCHECK_STATES.includes(state)) {
+    return "OFF";
+  }
+  if (VERIFIED_STATES.includes(state) && FEATURE_FLAGS.quote_drafting) {
+    return "LIMITED";
+  }
+  return "OFF"; // Default to OFF
+}
+
+// ============================================================================
+// EXECUTION REQUEST DETECTOR
+// ============================================================================
+
+export type ExecutionRequestType = 
+  | "quote"
+  | "script"
+  | "plan"
+  | "legal"
+  | "financial"
+  | "template"
+  | "summary"
+  | null;
+
+const EXECUTION_REQUEST_PATTERNS: Array<{ type: ExecutionRequestType; re: RegExp }> = [
+  { type: "quote", re: /\b(write|draft|create|give|make|do)\b.{0,20}\b(quote|estimate|proposal|price)\b/i },
+  { type: "script", re: /\b(write|draft|create|give|make)\b.{0,20}\b(script|message|email|text|whatsapp|sms)\b/i },
+  { type: "plan", re: /\b(write|draft|create|give|make|do)\b.{0,20}\b(plan|roadmap|checklist|steps|strategy)\b/i },
+  { type: "template", re: /\b(write|draft|create|give|make)\b.{0,20}\b(template|contract|invoice|terms)\b/i },
+  { type: "legal", re: /\b(is this|am i|are we|would it be)\b.{0,15}\b(legal|illegal|allowed|lawful|liable)\b/i },
+  { type: "financial", re: /\b(how much|what.{0,10}charge|pricing advice|set.{0,10}rate)\b/i },
+  { type: "summary", re: /\b(summarise|summarize|sum up|recap|overview of what we)\b/i },
+];
+
+export function detectExecutionRequest(text: string): ExecutionRequestType {
+  const trimmed = (text || "").trim().toLowerCase();
+  for (const p of EXECUTION_REQUEST_PATTERNS) {
+    if (p.re.test(trimmed)) {
+      return p.type;
+    }
+  }
+  return null;
+}
+
+// ============================================================================
+// HARD REFUSAL RESPONSES (Behaviour-Led, No Policy Narration)
+// ============================================================================
+
+export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, string> = {
+  quote: "Writing quotes is execution work — I help with the thinking before you quote, not the document itself. What's the situation behind this job that's making the pricing feel uncertain?",
+  script: "I don't write messages or scripts. Those are your words, not mine. What's the conversation you're trying to navigate?",
+  plan: "Plans are decisions in disguise — they lock you in before you're ready. What's the pressure that's making you want a plan right now?",
+  template: "Templates belong to the doing side, not the thinking side. What's the situation that's made you feel you need one?",
+  legal: "That's a question for a solicitor, not me. I can help you think through the situation, but the legal call isn't mine to make. What's happening?",
+  financial: "Pricing decisions stay with you — I can't tell you what to charge. What's making this pricing question feel hard?",
+  summary: "I don't do summaries. If something's unclear, we can revisit it. What's still on your mind?",
+};
+
+export function getExecutionRefusal(requestType: NonNullable<ExecutionRequestType>): string {
+  return EXECUTION_REFUSALS[requestType];
+}
+
+// ============================================================================
+// OUTPUT VALIDATION (Post-Generation)
+// ============================================================================
 
 const FORBIDDEN_PATTERNS: Array<{ name: string; re: RegExp }> = [
   // Scripts/messages (customer texts/emails/whatsapp)

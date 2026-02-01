@@ -6,7 +6,13 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { join } from "path";
 import { ConversationState, type ConversationStateType, type ConversationStateData } from "@shared/schema";
 import { upsertSession, incrementMessageCount, markError, listSessions, getSession } from "./liveSessions";
-import { evaluateJamesOutput } from "./jamesPolicy";
+import { 
+  evaluateJamesOutput, 
+  detectExecutionRequest, 
+  getExecutionCapability, 
+  getExecutionRefusal,
+  type ExecutionRequestType 
+} from "./jamesPolicy";
 
 // PRODUCT CLASS FLAG - Hard guard against feature bleed
 // "A" = Thought-Led AI (James) - No scripts, plans, reports, summaries
@@ -1757,6 +1763,35 @@ Keep it brief and conversational.`;
         
         // Process continues with normal flow - the website answer is now in context
         // Fall through to normal processing with the answer captured
+      }
+      
+      // ========================================================================
+      // EXECUTION CAPABILITIES GATE (State-Based Pre-Response Guard)
+      // ========================================================================
+      // IF trader_state IN ["Discovery", "GutCheck"] THEN execution_capabilities = OFF
+      // ELSE IF trader_state == "Verified" AND feature_flags.quote_drafting == ON THEN LIMITED
+      // ========================================================================
+      
+      if (lastUserMessage) {
+        const executionRequest = detectExecutionRequest(lastUserMessage.content);
+        const executionCapability = getExecutionCapability(stateData.state);
+        
+        if (executionRequest && executionCapability === "OFF") {
+          console.log(`[EXECUTION_REQUEST_BLOCKED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} conversationId=${conversationId}`);
+          
+          const refusalContent = getExecutionRefusal(executionRequest);
+          appendTranscript(conversationId, "james", refusalContent, stateData.state);
+          
+          return res.json({
+            content: refusalContent,
+            conversationState: stateData,
+          });
+        }
+        
+        if (executionRequest && executionCapability === "LIMITED") {
+          console.log(`[EXECUTION_REQUEST_LIMITED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} conversationId=${conversationId}`);
+          // LIMITED mode: log and continue - AI may provide constrained help
+        }
       }
       
       if (executionInviteDetected) {

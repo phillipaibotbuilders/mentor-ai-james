@@ -100,6 +100,25 @@ export function getExecutionRefusal(requestType: NonNullable<ExecutionRequestTyp
 }
 
 // ============================================================================
+// LIMITED MODE RESPONSES (Verified States + Feature Flag ON)
+// ============================================================================
+// When execution_capabilities == LIMITED, allow constrained help
+
+export const LIMITED_MODE_INSTRUCTIONS: Partial<Record<NonNullable<ExecutionRequestType>, string>> = {
+  quote: `The user has reached a verified state and quote drafting is enabled.
+You may help structure their thinking about the quote, but:
+- Do NOT write the quote for them
+- Do NOT provide specific prices or figures
+- Help them identify: scope, exclusions, payment terms, risk factors
+- Frame as questions and considerations, not a finished document
+- End with: "The numbers and final wording stay with you."`,
+};
+
+export function getLimitedModeInstruction(requestType: NonNullable<ExecutionRequestType>): string | null {
+  return LIMITED_MODE_INSTRUCTIONS[requestType] || null;
+}
+
+// ============================================================================
 // OUTPUT VALIDATION (Post-Generation)
 // ============================================================================
 

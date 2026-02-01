@@ -11,6 +11,7 @@ import {
   detectExecutionRequest, 
   getExecutionCapability, 
   getExecutionRefusal,
+  getLimitedModeInstruction,
   type ExecutionRequestType 
 } from "./jamesPolicy";
 
@@ -1789,8 +1790,46 @@ Keep it brief and conversational.`;
         }
         
         if (executionRequest && executionCapability === "LIMITED") {
-          console.log(`[EXECUTION_REQUEST_LIMITED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} conversationId=${conversationId}`);
-          // LIMITED mode: log and continue - AI may provide constrained help
+          const limitedInstruction = getLimitedModeInstruction(executionRequest);
+          console.log(`[EXECUTION_REQUEST_LIMITED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} hasInstruction=${!!limitedInstruction} conversationId=${conversationId}`);
+          
+          if (limitedInstruction) {
+            // LIMITED mode with specific instruction - generate constrained response
+            const limitedPrompt = `${JAMES_DOCTRINE}\n\n${limitedInstruction}`;
+            
+            const limitedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+              { role: "system", content: limitedPrompt },
+              ...messages.map((m: { role: string; content: string }) => ({
+                role: m.role as "user" | "assistant",
+                content: m.content,
+              })),
+            ];
+            
+            const limitedResponse = await openai.chat.completions.create({
+              model: "gpt-4.1-mini",
+              messages: limitedMessages,
+              stream: false,
+              max_completion_tokens: 400,
+            });
+            
+            const limitedContent = limitedResponse.choices[0]?.message?.content || "";
+            
+            console.log(`[EXECUTION_REQUEST_LIMITED_RESPONSE] conversationId=${conversationId}`);
+            appendTranscript(conversationId, "james", limitedContent, stateData.state);
+            
+            return res.json({
+              content: limitedContent,
+              conversationState: stateData,
+            });
+          }
+          // No specific LIMITED instruction - fall back to OFF behaviour
+          const refusalContent = getExecutionRefusal(executionRequest);
+          appendTranscript(conversationId, "james", refusalContent, stateData.state);
+          
+          return res.json({
+            content: refusalContent,
+            conversationState: stateData,
+          });
         }
       }
       

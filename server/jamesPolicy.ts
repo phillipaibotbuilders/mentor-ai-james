@@ -60,9 +60,36 @@ export function getExecutionCapability(
 }
 
 // ============================================================================
-// EXECUTION REQUEST DETECTOR
+// UNIFIED INTENT DETECTOR
 // ============================================================================
 
+export interface DetectedIntent {
+  isQuote: boolean;
+  isLegal: boolean;
+  isSummary: boolean;
+  isOptionsInquiry: boolean;
+}
+
+export function detectIntent(text: string): DetectedIntent {
+  const t = (text || "").toLowerCase();
+
+  const isQuote =
+    /\b(quote|quotation|estimate|price up|pricing|cost breakdown|proposal|tender)\b/.test(t) ||
+    /\b(write|draft|generate)\b.*\b(quote|estimate|proposal)\b/.test(t);
+
+  const isLegal =
+    /\b(is this legal|legal|lawful|regulation|compliance|hse|gdpr|licen[cs]e|permit|insurance requirement)\b/.test(t);
+
+  const isSummary =
+    /\b(summar(y|ise)|recap|what did we discuss|remind me|what did we talk about)\b/.test(t);
+
+  const isOptionsInquiry =
+    /\b(what does (tradieconnect|this) cost|pricing|price|plans|upgrade|paid version|subscription|how much)\b/.test(t);
+
+  return { isQuote, isLegal, isSummary, isOptionsInquiry };
+}
+
+// Legacy types for backwards compatibility
 export type ExecutionRequestType = 
   | "quote"
   | "script"
@@ -73,56 +100,25 @@ export type ExecutionRequestType =
   | "summary"
   | null;
 
-const EXECUTION_REQUEST_PATTERNS: Array<{ type: ExecutionRequestType; re: RegExp }> = [
-  { type: "quote", re: /\b(write|draft|create|give|make|do)\b.{0,20}\b(quote|estimate|proposal|price)\b/i },
-  { type: "script", re: /\b(write|draft|create|give|make)\b.{0,20}\b(script|message|email|text|whatsapp|sms)\b/i },
-  { type: "plan", re: /\b(write|draft|create|give|make|do)\b.{0,20}\b(plan|roadmap|checklist|steps|strategy)\b/i },
-  { type: "template", re: /\b(write|draft|create|give|make)\b.{0,20}\b(template|contract|invoice|terms)\b/i },
-  { type: "legal", re: /\b(is this|am i|are we|would it be)\b.{0,15}\b(legal|illegal|allowed|lawful|liable)\b/i },
-  { type: "financial", re: /\b(how much|what.{0,10}charge|pricing advice|set.{0,10}rate)\b/i },
-  { type: "summary", re: /\b(summarise|summarize|sum up|recap|overview of what we)\b/i },
-];
-
+// Legacy function - maps to new detectIntent
 export function detectExecutionRequest(text: string): ExecutionRequestType {
-  const trimmed = (text || "").trim().toLowerCase();
-  for (const p of EXECUTION_REQUEST_PATTERNS) {
-    if (p.re.test(trimmed)) {
-      return p.type;
-    }
-  }
+  const intent = detectIntent(text);
+  if (intent.isQuote) return "quote";
+  if (intent.isLegal) return "legal";
+  if (intent.isSummary) return "summary";
   return null;
 }
 
-// ============================================================================
-// COMMERCIAL QUESTION GATE
-// ============================================================================
-// IF discovery_complete == FALSE OR user_has_not_asked_about_options == TRUE THEN
-//   BLOCK commercial_questions
-// END IF
-// ============================================================================
-
-const COMMERCIAL_QUESTION_PATTERNS: RegExp[] = [
-  /\b(what|tell me about|explain).{0,20}(paid|premium|upgrade|subscription|pricing|cost|plans?)\b/i,
-  /\b(how much|what.{0,10}cost|pricing)\b/i,
-  /\b(tradieconnect|tradie connect)\b/i,
-  /\b(what.{0,15}options?|what.{0,15}services?)\b.{0,20}\b(offer|provide|have)\b/i,
-  /\b(sign up|subscribe|get started|buy|purchase)\b/i,
-];
-
+// Legacy function - maps to new detectIntent
 export function detectCommercialQuestion(text: string): boolean {
-  const trimmed = (text || "").trim().toLowerCase();
-  return COMMERCIAL_QUESTION_PATTERNS.some(re => re.test(trimmed));
+  const intent = detectIntent(text);
+  return intent.isOptionsInquiry;
 }
 
-// Check if user has explicitly asked about options/services
-const OPTIONS_INQUIRY_PATTERNS: RegExp[] = [
-  /\b(what|do you have|tell me about|explain).{0,20}(options?|services?|help|offer)\b/i,
-  /\b(can you help|how can you help|what can you do)\b/i,
-];
-
+// Legacy function - maps to new detectIntent
 export function detectOptionsInquiry(text: string): boolean {
-  const trimmed = (text || "").trim().toLowerCase();
-  return OPTIONS_INQUIRY_PATTERNS.some(re => re.test(trimmed));
+  const intent = detectIntent(text);
+  return intent.isOptionsInquiry;
 }
 
 export const COMMERCIAL_BLOCK_RESPONSE = `We haven't finished exploring what's actually happening yet.

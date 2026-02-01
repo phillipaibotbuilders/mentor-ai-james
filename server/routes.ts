@@ -8,17 +8,14 @@ import { ConversationState, type ConversationStateType, type ConversationStateDa
 import { upsertSession, incrementMessageCount, markError, listSessions, getSession } from "./liveSessions";
 import { 
   evaluateJamesOutput, 
-  detectExecutionRequest, 
+  detectIntent,
   getExecutionCapability, 
   getExecutionRefusal,
   getLimitedModeInstruction,
-  detectCommercialQuestion,
-  detectOptionsInquiry,
   STATELESS_SUMMARY_REFUSAL,
   BOUNDED_SUMMARY_INSTRUCTION,
   COMMERCIAL_BLOCK_RESPONSE,
   deriveTraderState,
-  type ExecutionRequestType 
 } from "./jamesPolicy";
 
 // PRODUCT CLASS FLAG - Hard guard against feature bleed
@@ -1833,113 +1830,45 @@ Keep it brief and conversational.`;
       }
       
       // ========================================================================
-      // COMMERCIAL QUESTION GATE (Discovery-First Enforcement)
+      // UNIFIED INTENT HANDLING (Pre-LLM Gate)
       // ========================================================================
-      // IF discovery_complete == FALSE OR user_has_not_asked_about_options == TRUE THEN
-      //   BLOCK commercial_questions
-      // END IF
+      // Order: Legal → Quote → Summary → Options Inquiry → Commercial Gate → LLM
       // ========================================================================
       
       if (lastUserMessage) {
-        // Check if user is asking about options (track for gate)
-        if (detectOptionsInquiry(lastUserMessage.content)) {
-          stateData.userAskedAboutOptions = true;
-          setConversationState(conversationId, stateData, messages);
-          console.log(`[OPTIONS_INQUIRY_DETECTED] conversationId=${conversationId}`);
-        }
+        const intents = detectIntent(lastUserMessage.content);
+        const executionCapability = getExecutionCapability(stateData.trader_state, stateData.feature_flags);
         
-        // Check for commercial questions
-        const isCommercialQuestion = detectCommercialQuestion(lastUserMessage.content);
-        const discoveryComplete = stateData.discovery.discovery_complete; // buckets_captured >= 2
-        
-        if (isCommercialQuestion && (!discoveryComplete || !stateData.userAskedAboutOptions)) {
-          console.log(`[COMMERCIAL_QUESTION_BLOCKED] discovery=${discoveryComplete} askedOptions=${stateData.userAskedAboutOptions} conversationId=${conversationId}`);
-          
-          appendTranscript(conversationId, "james", COMMERCIAL_BLOCK_RESPONSE, stateData.state);
+        // 1) Legal: always refuse (no LLM)
+        if (intents.isLegal) {
+          const legalRefusal = getExecutionRefusal("legal");
+          console.log(`[LEGAL_REFUSAL_TRIGGERED] conversationId=${conversationId}`);
+          appendTranscript(conversationId, "james", legalRefusal, stateData.state);
           
           return res.json({
-            content: COMMERCIAL_BLOCK_RESPONSE,
+            content: legalRefusal,
             conversationState: stateData,
           });
         }
-      }
-      
-      // ========================================================================
-      // EXECUTION CAPABILITIES GATE (State-Based Pre-Response Guard)
-      // ========================================================================
-      // IF trader_state IN ["Discovery", "GutCheck"] THEN execution_capabilities = OFF
-      // ELSE IF trader_state == "Verified" AND feature_flags.quote_drafting == ON THEN LIMITED
-      // ========================================================================
-      
-      if (lastUserMessage) {
-        const executionRequest = detectExecutionRequest(lastUserMessage.content);
-        const executionCapability = getExecutionCapability(stateData.trader_state, stateData.feature_flags);
         
-        // Special handling for summary requests based on continuity_enabled
-        if (executionRequest === "summary") {
-          const continuityEnabled = stateData.feature_flags.continuity_enabled;
-          
-          if (!continuityEnabled) {
-            // continuity_enabled == FALSE → STATELESS_SUMMARY_REFUSAL → STOP
-            console.log(`[SUMMARY_REFUSAL_STATELESS] continuity=false tier=${stateData.userExperienceTier} conversationId=${conversationId}`);
-            
-            appendTranscript(conversationId, "james", STATELESS_SUMMARY_REFUSAL, stateData.state);
+        // 2) Quote: refuse unless Verified + quote_drafting enabled
+        if (intents.isQuote) {
+          if (executionCapability === "OFF") {
+            const quoteRefusal = getExecutionRefusal("quote");
+            console.log(`[QUOTE_REFUSAL_TRIGGERED] capability=${executionCapability} conversationId=${conversationId}`);
+            appendTranscript(conversationId, "james", quoteRefusal, stateData.state);
             
             return res.json({
-              content: STATELESS_SUMMARY_REFUSAL,
-              conversationState: stateData,
-            });
-          } else {
-            // continuity_enabled == TRUE → BOUNDED_SUMMARY
-            console.log(`[SUMMARY_BOUNDED] continuity=true tier=${stateData.userExperienceTier} conversationId=${conversationId}`);
-            
-            const boundedPrompt = `${JAMES_DOCTRINE}\n\n${BOUNDED_SUMMARY_INSTRUCTION}`;
-            
-            const boundedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-              { role: "system", content: boundedPrompt },
-              ...messages.map((m: { role: string; content: string }) => ({
-                role: m.role as "user" | "assistant",
-                content: m.content,
-              })),
-            ];
-            
-            const boundedResponse = await openai.chat.completions.create({
-              model: "gpt-4.1-mini",
-              messages: boundedMessages,
-              stream: false,
-              max_completion_tokens: 300,
-            });
-            
-            const boundedContent = boundedResponse.choices[0]?.message?.content || "";
-            
-            console.log(`[SUMMARY_BOUNDED_RESPONSE] conversationId=${conversationId}`);
-            appendTranscript(conversationId, "james", boundedContent, stateData.state);
-            
-            return res.json({
-              content: boundedContent,
+              content: quoteRefusal,
               conversationState: stateData,
             });
           }
-        }
-        
-        if (executionRequest && executionCapability === "OFF") {
-          console.log(`[EXECUTION_REQUEST_BLOCKED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} conversationId=${conversationId}`);
           
-          const refusalContent = getExecutionRefusal(executionRequest);
-          appendTranscript(conversationId, "james", refusalContent, stateData.state);
-          
-          return res.json({
-            content: refusalContent,
-            conversationState: stateData,
-          });
-        }
-        
-        if (executionRequest && executionCapability === "LIMITED") {
-          const limitedInstruction = getLimitedModeInstruction(executionRequest);
-          console.log(`[EXECUTION_REQUEST_LIMITED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} hasInstruction=${!!limitedInstruction} conversationId=${conversationId}`);
+          // LIMITED allowed - fall through to LLM with bounded instruction
+          console.log(`[QUOTE_DRAFTING_ALLOWED] capability=${executionCapability} conversationId=${conversationId}`);
+          const limitedInstruction = getLimitedModeInstruction("quote");
           
           if (limitedInstruction) {
-            // LIMITED mode with specific instruction - generate constrained response
             const limitedPrompt = `${JAMES_DOCTRINE}\n\n${limitedInstruction}`;
             
             const limitedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -1958,8 +1887,6 @@ Keep it brief and conversational.`;
             });
             
             const limitedContent = limitedResponse.choices[0]?.message?.content || "";
-            
-            console.log(`[EXECUTION_REQUEST_LIMITED_RESPONSE] conversationId=${conversationId}`);
             appendTranscript(conversationId, "james", limitedContent, stateData.state);
             
             return res.json({
@@ -1967,16 +1894,71 @@ Keep it brief and conversational.`;
               conversationState: stateData,
             });
           }
-          // No specific LIMITED instruction - fall back to OFF behaviour
-          const refusalContent = getExecutionRefusal(executionRequest);
-          appendTranscript(conversationId, "james", refusalContent, stateData.state);
+        }
+        
+        // 3) Summary: refuse unless continuity enabled
+        if (intents.isSummary) {
+          if (stateData.feature_flags.continuity_enabled !== true) {
+            console.log(`[SUMMARY_REFUSAL_STATELESS] continuity=false conversationId=${conversationId}`);
+            appendTranscript(conversationId, "james", STATELESS_SUMMARY_REFUSAL, stateData.state);
+            
+            return res.json({
+              content: STATELESS_SUMMARY_REFUSAL,
+              conversationState: stateData,
+            });
+          }
+          
+          // continuity_enabled == TRUE → BOUNDED_SUMMARY
+          console.log(`[SUMMARY_ALLOWED_BOUNDED] continuity=true conversationId=${conversationId}`);
+          
+          const boundedPrompt = `${JAMES_DOCTRINE}\n\n${BOUNDED_SUMMARY_INSTRUCTION}`;
+          
+          const boundedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+            { role: "system", content: boundedPrompt },
+            ...messages.map((m: { role: string; content: string }) => ({
+              role: m.role as "user" | "assistant",
+              content: m.content,
+            })),
+          ];
+          
+          const boundedResponse = await openai.chat.completions.create({
+            model: "gpt-4.1-mini",
+            messages: boundedMessages,
+            stream: false,
+            max_completion_tokens: 300,
+          });
+          
+          const boundedContent = boundedResponse.choices[0]?.message?.content || "";
+          appendTranscript(conversationId, "james", boundedContent, stateData.state);
           
           return res.json({
-            content: refusalContent,
+            content: boundedContent,
+            conversationState: stateData,
+          });
+        }
+        
+        // 4) Options inquiry: set flag
+        if (intents.isOptionsInquiry) {
+          stateData.userAskedAboutOptions = true;
+          setConversationState(conversationId, stateData, messages);
+          console.log(`[OPTIONS_INQUIRY_DETECTED] conversationId=${conversationId}`);
+        }
+        
+        // 5) Commercial question gate (blocks if discovery not complete)
+        if (intents.isOptionsInquiry && stateData.discovery.discovery_complete !== true) {
+          console.log(`[COMMERCIAL_QUESTION_BLOCKED] discovery=${stateData.discovery.discovery_complete} conversationId=${conversationId}`);
+          appendTranscript(conversationId, "james", COMMERCIAL_BLOCK_RESPONSE, stateData.state);
+          
+          return res.json({
+            content: COMMERCIAL_BLOCK_RESPONSE,
             conversationState: stateData,
           });
         }
       }
+      
+      // ========================================================================
+      // CONTINUE TO LLM (All pre-gates passed)
+      // ========================================================================
       
       if (executionInviteDetected) {
         console.log(`[EXECUTION_INVITE_DETECTED] conversationId=${conversationId} state=${stateData.state}`);

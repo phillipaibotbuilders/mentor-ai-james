@@ -104,14 +104,26 @@ export function getExecutionRefusal(requestType: NonNullable<ExecutionRequestTyp
 // ============================================================================
 // When execution_capabilities == LIMITED, allow constrained help
 
+// Preamble James delivers before helping with quote drafting in LIMITED mode
+export const LIMITED_MODE_PREAMBLE: Partial<Record<NonNullable<ExecutionRequestType>, string>> = {
+  quote: "I can help draft a quote using your inputs and approach, as long as you review, adjust, and authorise it yourself before it's sent.\n\nYou stay responsible for the pricing and the final wording — I'm just helping you shape it.",
+};
+
 export const LIMITED_MODE_INSTRUCTIONS: Partial<Record<NonNullable<ExecutionRequestType>, string>> = {
   quote: `The user has reached a verified state and quote drafting is enabled.
-You may help structure their thinking about the quote, but:
-- Do NOT write the quote for them
-- Do NOT provide specific prices or figures
-- Help them identify: scope, exclusions, payment terms, risk factors
-- Frame as questions and considerations, not a finished document
-- End with: "The numbers and final wording stay with you."`,
+FIRST, deliver this preamble verbatim:
+"I can help draft a quote using your inputs and approach, as long as you review, adjust, and authorise it yourself before it's sent.
+
+You stay responsible for the pricing and the final wording — I'm just helping you shape it."
+
+THEN ask what inputs they have:
+- Job scope (what's included, what's excluded)
+- Their intended price or pricing approach
+- Payment terms they want
+- Any risks or assumptions to note
+
+Do NOT invent prices or scope. Only use what they provide.
+Frame the draft as "Here's a shape based on what you've said" — never as final.`,
 };
 
 export function getLimitedModeInstruction(requestType: NonNullable<ExecutionRequestType>): string | null {

@@ -16,6 +16,8 @@ import {
   BOUNDED_SUMMARY_INSTRUCTION,
   COMMERCIAL_BLOCK_RESPONSE,
   deriveTraderState,
+  containsCommercialPivot,
+  RESPONSES,
 } from "./jamesPolicy";
 
 // PRODUCT CLASS FLAG - Hard guard against feature bleed
@@ -2330,7 +2332,15 @@ Every conversation that reaches a natural end MUST close deliberately:
 FAILURE CONDITIONS:
 • Any refusal without explanation = behavioural failure
 • Any conversation ending without clean close = behavioural failure
-• Trailing off, abrupt endings, or new offers at close = behavioural failure`;
+• Trailing off, abrupt endings, or new offers at close = behavioural failure
+
+COMMERCIAL GATE (MANDATORY):
+Do not ask about websites, CRMs, TradieConnect, plans, pricing, upgrades, tools, or systems
+unless discovery_complete=true AND userAskedAboutOptions=true.
+Current status: discovery_complete=${stateData.discovery.discovery_complete}, userAskedAboutOptions=${stateData.userAskedAboutOptions}
+${!stateData.discovery.discovery_complete || !stateData.userAskedAboutOptions ? 
+  "GATE CLOSED: Do NOT ask about websites, tools, services, or commercial options. Do not pivot into commercial questions after refusals." : 
+  "GATE OPEN: Commercial questions are permitted if naturally relevant."}`;
       
       // TradieConnect comparison & recommendation behaviour
       const tradieConnectEligibility = detectTradieConnectEligibility(messages, discoveryContext);
@@ -2405,8 +2415,20 @@ FAILURE CONDITIONS:
         }
       }
       
+      // G2: COMMERCIAL PIVOT FILTER (Post-LLM failsafe)
+      // If gate is closed and model generated commercial pivot, replace with block response
+      const commercialGateOk = 
+        stateData.discovery.discovery_complete === true && 
+        stateData.userAskedAboutOptions === true;
+      
+      if (!commercialGateOk && containsCommercialPivot(content)) {
+        console.log(`[COMMERCIAL_QUESTION_BLOCKED_POST] discovery=${stateData.discovery.discovery_complete} askedOptions=${stateData.userAskedAboutOptions} conversationId=${conversationId}`);
+        content = RESPONSES.COMMERCIAL_BLOCK;
+      }
+      
       // Apply NO SILENCE RULE safety net (except for EXIT state, overview generation, readiness lock, or chosen lane)
-      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted && !stateData.readinessLock && stateData.chosenLane === null) {
+      // MODIFIED: Also skip if commercial gate is closed (to prevent injecting commercial questions)
+      if (stateData.state !== ConversationState.EXIT && !stateData.overviewAccepted && !stateData.readinessLock && stateData.chosenLane === null && commercialGateOk) {
         content = ensureNoSilence(content);
       }
 

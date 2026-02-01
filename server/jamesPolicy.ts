@@ -228,6 +228,29 @@ export function getLimitedModeInstruction(requestType: NonNullable<ExecutionRequ
 }
 
 // ============================================================================
+// COMMERCIAL PIVOT DETECTOR (G2 - Post-LLM Filter)
+// ============================================================================
+
+const COMMERCIAL_PIVOT_PATTERNS: RegExp[] = [
+  /website you own and control/i,
+  /do you have a website/i,
+  /\bcrm\b/i,
+  /\btradieconnect\b/i,
+  /\bplans\b/i,
+  /\bpricing\b/i,
+  /\bupgrade\b/i,
+  /\bsubscription\b/i,
+  /\bautomation\b/i,
+  /\btools\b/i,
+  /\bsystems\b/i,
+  /\bfunnels\b/i,
+];
+
+export function containsCommercialPivot(text: string): boolean {
+  return COMMERCIAL_PIVOT_PATTERNS.some(pattern => pattern.test(text));
+}
+
+// ============================================================================
 // OUTPUT VALIDATION (Post-Generation)
 // ============================================================================
 

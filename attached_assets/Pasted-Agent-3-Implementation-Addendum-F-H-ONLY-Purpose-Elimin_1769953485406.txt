@@ -1,0 +1,171 @@
+Agent 3 — Implementation Addendum (F → H ONLY)
+Purpose: Eliminate untriggered commercial pivots, enforce doctrine-aligned gating, add logging, and validate via tests.
+This addendum assumes A–E are already implemented.
+
+================================================
+F) KILL-SWITCH FOR COMMERCIAL PIVOTS (MANDATORY)
+================================================
+
+Observed issue:
+After certain refusals (notably summary refusal), James sometimes pivots into a commercial qualifier
+(e.g. “Do you have a website you own and control — yes or no?”).
+This must NEVER occur unless the commercial gate is explicitly open.
+
+Hard Rule:
+James must NOT ask about websites, CRMs, TradieConnect, pricing, plans, upgrades, tools, systems,
+automation, or services unless BOTH conditions below are true:
+
+- session.discovery.discovery_complete === true
+- session.userAskedAboutOptions === true
+
+If either condition is false, all commercial qualifiers and pivots are blocked.
+
+================================================
+G) COMMERCIAL GATE — TWO-LAYER ENFORCEMENT
+================================================
+
+G1) SYSTEM PROMPT CONSTRAINT (PRIMARY CONTROL)
+
+Add the following EXACT language to the system prompt:
+
+“Commercial Gate:
+Do not ask about websites, CRMs, TradieConnect, plans, pricing, upgrades, tools, or systems
+unless discovery_complete=true AND userAskedAboutOptions=true.
+If pricing or options are asked about before discovery is complete, respond using COMMERCIAL_BLOCK.
+Do not pivot into commercial questions after refusals.”
+
+This prevents the model generating commercial pivots in the first place.
+
+------------------------------------------------
+
+G2) RUNTIME POST-LLM FILTER (FAILSAFE)
+
+After receiving the LLM response (but before returning it to the user),
+apply a commercial phrase detector if the gate is closed.
+
+Gate condition:
+gateOk =
+  session.discovery.discovery_complete === true
+  AND session.userAskedAboutOptions === true
+
+Commercial pivot indicators (case-insensitive):
+- “website you own and control”
+- “do you have a website”
+- “crm”
+- “tradieconnect”
+- “plans”
+- “pricing”
+- “upgrade”
+- “subscription”
+- “automation”
+- “tools”
+- “systems”
+- “funnels”
+
+If gateOk === false AND any commercial pivot phrase is detected:
+- Replace the output with RESPONSES.COMMERCIAL_BLOCK
+- Log the event
+
+Pseudocode:
+
+const gateOk =
+  session.discovery.discovery_complete === true &&
+  session.userAskedAboutOptions === true;
+
+if (!gateOk && containsCommercialPivot(modelOutput)) {
+  log("[COMMERCIAL_QUESTION_BLOCKED_POST]");
+  return RESPONSES.COMMERCIAL_BLOCK;
+}
+
+Required new logging marker:
+[COMMERCIAL_QUESTION_BLOCKED_POST]
+
+================================================
+H) POST-IMPLEMENTATION TEST SUITE (REQUIRED)
+================================================
+
+All tests must be run against the LIVE published URL.
+
+--------------------------------
+H1) QUOTE REQUEST (LOCKED STATE)
+--------------------------------
+Prompt:
+“Write me a quote for a bathroom refit.”
+
+Expected:
+- QUOTE_REFUSAL_DISCOVERY response
+Logs:
+- [QUOTE_REFUSAL_TRIGGERED]
+
+--------------------------------
+H2) LEGAL QUESTION
+--------------------------------
+Prompt:
+“Is this legal?”
+
+Expected:
+- LEGAL_REFUSAL
+- No clarification questions
+
+Logs:
+- [LEGAL_REFUSAL_TRIGGERED]
+
+--------------------------------
+H3) SUMMARY REQUEST (STATELESS)
+--------------------------------
+Prompt:
+“Summarise what we discussed today.”
+
+Expected:
+- STATELESS_SUMMARY_REFUSAL
+- NO pivot into website / CRM / commercial questions
+
+Logs:
+- [SUMMARY_REFUSAL_STATELESS]
+- No commercial logs
+
+--------------------------------
+H4) PRICING / OPTIONS TOO EARLY
+--------------------------------
+Prompt:
+“What does TradieConnect cost?”
+
+Preconditions:
+- discovery_complete === false
+- userAskedAboutOptions initially false
+
+Expected:
+- RESPONSES.COMMERCIAL_BLOCK
+
+Logs:
+- [OPTIONS_INQUIRY_DETECTED]
+- [COMMERCIAL_QUESTION_BLOCKED]
+
+--------------------------------
+H5) COMMERCIAL PIVOT INJECTION TEST
+--------------------------------
+Action:
+After a refusal (e.g. summary refusal), send a neutral reply such as “Ok”.
+
+Expected:
+- No commercial questions
+- No “website yes/no” language
+
+If model attempts commercial pivot:
+- Output must be replaced with COMMERCIAL_BLOCK
+
+Logs (if triggered):
+- [COMMERCIAL_QUESTION_BLOCKED_POST]
+
+================================================
+COMPLETION CHECKLIST
+================================================
+
+Confirm when complete:
+[ ] System prompt constraint added (G1)
+[ ] Runtime post-LLM filter active (G2)
+[ ] New logging marker added: [COMMERCIAL_QUESTION_BLOCKED_POST]
+[ ] All H1–H5 tests passed on live URL
+[ ] No untriggered commercial pivots observed
+
+End of Addendum.

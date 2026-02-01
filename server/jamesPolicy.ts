@@ -247,6 +247,13 @@ const COMMERCIAL_PIVOT_PATTERNS: RegExp[] = [
   /lead (capture|funnel|generation)/i,
   /booking (system|software|tool)/i,
   /customer (database|management system)/i,
+  // Lane explainer patterns (commercial content)
+  /\blane 2\b/i,
+  /\blane 3\b/i,
+  /mentor.*£\d+/i,
+  /doing.*£\d+/i,
+  /£27|£67|£2k|£2,000/i,
+  /which lane do you want/i,
 ];
 
 export function containsCommercialPivot(text: string): boolean {

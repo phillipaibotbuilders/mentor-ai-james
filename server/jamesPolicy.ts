@@ -95,6 +95,32 @@ export const EXECUTION_REFUSALS: Record<NonNullable<ExecutionRequestType>, strin
   summary: "I don't do summaries. If something's unclear, we can revisit it. What's still on your mind?",
 };
 
+// ============================================================================
+// STATELESS SUMMARY REFUSAL (continuity_enabled == FALSE)
+// ============================================================================
+
+export const STATELESS_SUMMARY_REFUSAL = `I can't summarise what we've discussed.
+
+This version of me doesn't retain memory between sessions — that's how it stays free. Each conversation starts fresh.
+
+If something's still unclear, we can revisit it now. What's still on your mind?`;
+
+// ============================================================================
+// BOUNDED SUMMARY INSTRUCTION (continuity_enabled == TRUE)
+// ============================================================================
+
+export const BOUNDED_SUMMARY_INSTRUCTION = `The user has requested a summary and continuity is enabled.
+You may provide a BOUNDED summary that:
+- Reflects only what the user said (not your interpretations)
+- Names decisions they made, not recommendations you gave
+- Keeps it factual and short (3-5 bullet points max)
+- Ends with: "This is what you told me — the decisions remain yours."
+
+Do NOT:
+- Add advice or next steps
+- Interpret their situation
+- Frame it as a report or action plan`;
+
 export function getExecutionRefusal(requestType: NonNullable<ExecutionRequestType>): string {
   return EXECUTION_REFUSALS[requestType];
 }

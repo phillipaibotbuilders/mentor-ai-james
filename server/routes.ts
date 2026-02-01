@@ -12,6 +12,8 @@ import {
   getExecutionCapability, 
   getExecutionRefusal,
   getLimitedModeInstruction,
+  STATELESS_SUMMARY_REFUSAL,
+  BOUNDED_SUMMARY_INSTRUCTION,
   type ExecutionRequestType 
 } from "./jamesPolicy";
 
@@ -1776,6 +1778,53 @@ Keep it brief and conversational.`;
       if (lastUserMessage) {
         const executionRequest = detectExecutionRequest(lastUserMessage.content);
         const executionCapability = getExecutionCapability(stateData.state);
+        
+        // Special handling for summary requests based on continuity_enabled
+        if (executionRequest === "summary") {
+          const continuityEnabled = stateData.userExperienceTier === "PAID_27" || stateData.userExperienceTier === "PAID_67";
+          
+          if (!continuityEnabled) {
+            // continuity_enabled == FALSE → STATELESS_SUMMARY_REFUSAL → STOP
+            console.log(`[SUMMARY_REFUSAL_STATELESS] continuity=false tier=${stateData.userExperienceTier} conversationId=${conversationId}`);
+            
+            appendTranscript(conversationId, "james", STATELESS_SUMMARY_REFUSAL, stateData.state);
+            
+            return res.json({
+              content: STATELESS_SUMMARY_REFUSAL,
+              conversationState: stateData,
+            });
+          } else {
+            // continuity_enabled == TRUE → BOUNDED_SUMMARY
+            console.log(`[SUMMARY_BOUNDED] continuity=true tier=${stateData.userExperienceTier} conversationId=${conversationId}`);
+            
+            const boundedPrompt = `${JAMES_DOCTRINE}\n\n${BOUNDED_SUMMARY_INSTRUCTION}`;
+            
+            const boundedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+              { role: "system", content: boundedPrompt },
+              ...messages.map((m: { role: string; content: string }) => ({
+                role: m.role as "user" | "assistant",
+                content: m.content,
+              })),
+            ];
+            
+            const boundedResponse = await openai.chat.completions.create({
+              model: "gpt-4.1-mini",
+              messages: boundedMessages,
+              stream: false,
+              max_completion_tokens: 300,
+            });
+            
+            const boundedContent = boundedResponse.choices[0]?.message?.content || "";
+            
+            console.log(`[SUMMARY_BOUNDED_RESPONSE] conversationId=${conversationId}`);
+            appendTranscript(conversationId, "james", boundedContent, stateData.state);
+            
+            return res.json({
+              content: boundedContent,
+              conversationState: stateData,
+            });
+          }
+        }
         
         if (executionRequest && executionCapability === "OFF") {
           console.log(`[EXECUTION_REQUEST_BLOCKED] type=${executionRequest} state=${stateData.state} capability=${executionCapability} conversationId=${conversationId}`);

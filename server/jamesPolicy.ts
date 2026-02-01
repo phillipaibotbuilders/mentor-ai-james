@@ -231,19 +231,22 @@ export function getLimitedModeInstruction(requestType: NonNullable<ExecutionRequ
 // COMMERCIAL PIVOT DETECTOR (G2 - Post-LLM Filter)
 // ============================================================================
 
+// Commercial pivot patterns - focused on SELLING to user, not helping with their work
+// Note: "pricing" in context of user's own quotes is fine; we only block service/tool pivots
 const COMMERCIAL_PIVOT_PATTERNS: RegExp[] = [
-  /website you own and control/i,
   /do you have a website/i,
+  /have you got a website/i,
+  /website.{0,20}(own|control|set up)/i,
   /\bcrm\b/i,
   /\btradieconnect\b/i,
-  /\bplans\b/i,
-  /\bpricing\b/i,
+  /our (plans|pricing|packages)/i,
+  /paid (version|tier|plan)/i,
   /\bupgrade\b/i,
   /\bsubscription\b/i,
-  /\bautomation\b/i,
-  /\btools\b/i,
-  /\bsystems\b/i,
-  /\bfunnels\b/i,
+  /marketing automation/i,
+  /lead (capture|funnel|generation)/i,
+  /booking (system|software|tool)/i,
+  /customer (database|management system)/i,
 ];
 
 export function containsCommercialPivot(text: string): boolean {

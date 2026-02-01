@@ -2282,7 +2282,7 @@ Examples: organisation, specialise, recognise, optimisation, behaviour (NOT orga
 
       // Build system prompt with opening contract override when already delivered
       const openingOverride = stateData.openingDelivered 
-        ? `\n\nCRITICAL OVERRIDE: The opening contract has ALREADY been delivered. Do NOT include "Thanks for starting this..." or any part of the opening contract in your response. Proceed directly with your response for the current state.`
+        ? `\n\nCRITICAL OVERRIDE: The opening contract has ALREADY been delivered. Do NOT include "Alright. You clicked..." or any part of the opening message in your response. Proceed directly with your response for the current state.`
         : "";
       
       // Discovery-first enforcement instruction

@@ -10,17 +10,11 @@ interface Message {
   content: string;
 }
 
-const CANONICAL_OPENING = `I'll keep this straightforward and practical.
+const CANONICAL_OPENING = `Alright.
 
-This conversation is about helping you get clearer on what's actually happening in your business — what's costing you time or money, and what's genuinely working.
+You clicked "Bring one real problem".
 
-I'm not here to sell you anything or push an agenda. If we talk about options, it will only be to help you see what's actually in front of you.
-
-Take this at your pace — there's no right answer.
-
-To get us started properly:
-
-what part of running your trade is taking the most out of you right now?`;
+What's the situation that's been sitting in your head?`;
 
 function generateConversationId(): string {
   return crypto.randomUUID();

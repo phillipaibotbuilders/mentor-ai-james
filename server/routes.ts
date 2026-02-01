@@ -1624,14 +1624,22 @@ Keep it brief and conversational.`;
       }
       
       // Step 3: Check for new readiness trigger (LATE-READINESS INTERRUPT)
-      // Only trigger if not locked, no lane chosen, and didn't just de-escalate
+      // Only trigger if not locked, no lane chosen, didn't just de-escalate, AND commercial gate is open
+      // HARD RULE: Lane explainer is COMMERCIAL CONTENT - requires discovery_complete AND userAskedAboutOptions
+      const commercialGateOpenForLanes = stateData.discovery.discovery_complete === true && stateData.userAskedAboutOptions === true;
+      
       if (!stateData.readinessLock && stateData.chosenLane === null && !deescalatedThisTurn) {
         const readinessSignals = computeReadinessSignals(messages);
         if (readinessSignals.shouldTrigger) {
-          console.log(`[READINESS LOCK] LATE-READINESS INTERRUPT at turn ${currentTurnIndex}`);
-          console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
-          stateData.readinessLock = true;
-          stateData.readinessTriggeredAtTurn = currentTurnIndex;
+          if (commercialGateOpenForLanes) {
+            console.log(`[READINESS LOCK] LATE-READINESS INTERRUPT at turn ${currentTurnIndex}`);
+            console.log(`[READINESS LOCK] TRIGGERED - pain=${readinessSignals.clearPain} pay=${readinessSignals.willingnessToPay} solution=${readinessSignals.requestForSolution}`);
+            stateData.readinessLock = true;
+            stateData.readinessTriggeredAtTurn = currentTurnIndex;
+          } else {
+            // Commercial gate closed - block lane content, continue discovery
+            console.log(`[COMMERCIAL_SURFACE_BLOCKED_LANES] readiness signals detected but gate closed - discovery=${stateData.discovery.discovery_complete} askedOptions=${stateData.userAskedAboutOptions}`);
+          }
         }
       }
       

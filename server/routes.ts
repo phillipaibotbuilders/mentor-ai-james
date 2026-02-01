@@ -1310,6 +1310,26 @@ function detectAcceptance(content: string): boolean {
   return consentWords.test(content);
 }
 
+// Bucket detection for discovery tracking
+// A "bucket" is a substantive piece of business context shared by the user
+function detectRealityBucket(content: string): boolean {
+  const bucketPatterns = [
+    /\b(we|i) (do|handle|work|take on|specialise|specialize)\b/i,
+    /\b(team|crew|staff|lads|workers|employees)\b/i,
+    /\b(jobs|projects|contracts|work|clients|customers)\b/i,
+    /\b(turnover|revenue|profit|money|income|earnings)\b/i,
+    /\b(years?|months?|experience|started|been doing)\b/i,
+    /\b(struggle|problem|issue|challenge|difficult|hard)\b/i,
+    /\b(trade|plumber|electrician|builder|joiner|roofer|decorator|painter|carpenter)\b/i,
+    /\b(website|social|facebook|instagram|google|marketing)\b/i,
+    /\b(quote|price|estimate|job|invoice)\b/i,
+    /\b\d+\s*(people|staff|guys|lads|workers)\b/i,
+    /\b£\d+|\d+k\b/i,
+  ];
+  
+  return bucketPatterns.some(pattern => pattern.test(content));
+}
+
 function detectDecline(content: string): boolean {
   // Requires explicit decline word - aligned with detectOverviewDecline
   const declineWords = /\b(no|nope|nah|not now|not yet|later|pass|skip|decline)\b/i;
@@ -1322,7 +1342,11 @@ function computeNextState(
   allMessages: Array<{ role: string; content: string }>
 ): ConversationStateData {
   const content = userMessage.toLowerCase();
-  let newState = { ...currentState };
+  let newState = { 
+    ...currentState,
+    discovery: { ...currentState.discovery },
+    feature_flags: { ...currentState.feature_flags },
+  };
 
   // Check all messages for sticky flags
   for (const msg of allMessages) {
@@ -1341,7 +1365,7 @@ function computeNextState(
   if (detectCommercialPattern(userMessage)) {
     newState.commercialPatternVisible = true;
   }
-
+  
   let proposedState = currentState.state;
 
   switch (currentState.state) {
@@ -1404,6 +1428,23 @@ function computeNextState(
     console.log(`[STATE GUARD] blocked regression ${currentState.state} -> ${proposedState}`);
     newState.state = currentState.state;
   }
+  
+  // Track reality buckets during discovery phases (AFTER state transition)
+  const inDiscoveryPhase = [
+    ConversationState.GROUNDING,
+    ConversationState.REALITY_CAPTURE,
+  ].includes(newState.state);
+  
+  if (inDiscoveryPhase && detectRealityBucket(userMessage)) {
+    newState.discovery.buckets_captured = currentState.discovery.buckets_captured + 1;
+    console.log(`[BUCKET_CAPTURED] count=${newState.discovery.buckets_captured} state=${newState.state} msg="${userMessage.slice(0, 50)}..."`);
+  }
+  
+  // Derive discovery_complete from buckets_captured >= 2
+  newState.discovery.discovery_complete = newState.discovery.buckets_captured >= 2;
+  
+  // Derive trader_state from new state
+  newState.trader_state = deriveTraderState(newState.state);
 
   return newState;
 }

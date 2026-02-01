@@ -1873,7 +1873,7 @@ Keep it brief and conversational.`;
       
       if (lastUserMessage) {
         const executionRequest = detectExecutionRequest(lastUserMessage.content);
-        const executionCapability = getExecutionCapability(stateData.state, stateData.feature_flags);
+        const executionCapability = getExecutionCapability(stateData.trader_state, stateData.feature_flags);
         
         // Special handling for summary requests based on continuity_enabled
         if (executionRequest === "summary") {

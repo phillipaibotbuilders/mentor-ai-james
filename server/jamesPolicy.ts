@@ -7,8 +7,10 @@ export type PolicyResult =
 // ============================================================================
 // EXECUTION CAPABILITIES GATE (State-Based)
 // ============================================================================
-// IF trader_state IN ["Discovery", "GutCheck"] THEN execution_capabilities = OFF
-// ELSE IF trader_state == "Verified" AND feature_flags.quote_drafting == ON THEN LIMITED
+// let execution_capabilities: "OFF" | "LIMITED" = "OFF";
+// if (session.trader_state === "Verified" && session.feature_flags.quote_drafting === true) {
+//   execution_capabilities = "LIMITED";
+// }
 // ============================================================================
 
 export type ExecutionCapability = "OFF" | "LIMITED";
@@ -19,19 +21,19 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   continuity_enabled: false,
 };
 
-// Discovery states = execution OFF
+// Discovery states
 const DISCOVERY_STATES: ConversationStateType[] = [
   ConversationState.OPENING_CONTRACT,
   ConversationState.GROUNDING,
   ConversationState.REALITY_CAPTURE,
 ];
 
-// GutCheck states = execution OFF
+// GutCheck states
 const GUTCHECK_STATES: ConversationStateType[] = [
   ConversationState.AUTHORITY_CHECK,
 ];
 
-// Verified states = execution LIMITED (if feature flag ON)
+// Verified states
 const VERIFIED_STATES: ConversationStateType[] = [
   ConversationState.MENTOR_MODE,
   ConversationState.SYNTHESIS,
@@ -46,17 +48,15 @@ export function deriveTraderState(state: ConversationStateType): TraderState {
   return "Discovery"; // Default to Discovery
 }
 
+// Execution capability based on trader_state and feature flags
 export function getExecutionCapability(
-  state: ConversationStateType,
+  traderState: TraderState,
   featureFlags: FeatureFlags = DEFAULT_FEATURE_FLAGS
 ): ExecutionCapability {
-  if (DISCOVERY_STATES.includes(state) || GUTCHECK_STATES.includes(state)) {
-    return "OFF";
-  }
-  if (VERIFIED_STATES.includes(state) && featureFlags.quote_drafting) {
+  if (traderState === "Verified" && featureFlags.quote_drafting === true) {
     return "LIMITED";
   }
-  return "OFF"; // Default to OFF
+  return "OFF";
 }
 
 // ============================================================================

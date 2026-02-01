@@ -110,7 +110,11 @@ If it helps, we can recap what's most pressing right now and work forward from t
 // ============================================================================
 
 export const BOUNDED_SUMMARY_INSTRUCTION = `The user has requested a summary and continuity is enabled.
-You may provide a BOUNDED summary that:
+
+FIRST, deliver this preamble verbatim:
+"I can summarise this session to help you reflect. You're always in control of what's remembered."
+
+THEN provide a BOUNDED summary that:
 - Reflects only what the user said (not your interpretations)
 - Names decisions they made, not recommendations you gave
 - Keeps it factual and short (3-5 bullet points max)

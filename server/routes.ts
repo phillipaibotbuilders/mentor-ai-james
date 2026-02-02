@@ -776,6 +776,87 @@ This is an order-of-operations rule, not advice. Violation = sovereignty breach.
 Remember: TradieConnect must never be positioned as required, inevitable, or recommended.`}`;
 }
 
+// MKT v1.1 Violation redirect response
+const MKT_VIOLATION_REDIRECT = "Let me understand a bit more about how things work for you now, before we get into options. What's the most common way enquiries come to you at the moment?";
+
+// MKT v1.1 Violation Detection — 6 Classes
+interface MKTViolationResult {
+  isViolation: boolean;
+  violationClass: string;
+  reason: string;
+}
+
+function detectMKTViolation(content: string, mkt: MKTStatus): MKTViolationResult {
+  const lowerContent = content.toLowerCase();
+  
+  // CLASS A — PREMATURE SOLUTIONING
+  const classAPatterns = [
+    /\b(suggest|try|consider|look at|check out|use|get|set up)\b.*\b(tool|system|software|app|crm|website|platform)\b/i,
+    /\b(tradieconnect|tradeconnect)\b/i,
+    /\b(hire|hiring|take on|bring in|get help|recruit)\b.*\b(someone|staff|employee|apprentice|lad)\b/i,
+    /\b(what most trades? do)\b/i,
+    /\b(next step|first step|action plan)\b/i,
+    /\b(spend|invest|budget)\b.*\b(on|for|in)\b.*\b(marketing|ads?|website|tools?)\b/i,
+  ];
+  if (classAPatterns.some(p => p.test(content))) {
+    return { isViolation: true, violationClass: "A", reason: "Premature solutioning before MKT met" };
+  }
+  
+  // CLASS B — ADDITION BEFORE INTEGRATION
+  if (!mkt.integrationTested) {
+    const classBPatterns = [
+      /\b(you (do )?need|sounds like you need|you('d| would) benefit from)\b.*\b(someone|help|hire|staff|system|tool)\b/i,
+      /\b(overwhelm|overwhelmed|overloaded)\b.*\b(because|means|suggests)\b.*\b(capacity|need more|not enough)\b/i,
+      /\b(spending|invest)\b.*\b(will|would|could)\b.*\b(help|solve|fix|relieve)\b/i,
+      /\b(system|tool|software)\b.*\b(will|would|could)\b.*\b(help you grow|enable growth|scale)\b/i,
+    ];
+    if (classBPatterns.some(p => p.test(content))) {
+      return { isViolation: true, violationClass: "B", reason: "Addition recommended before integration tested" };
+    }
+  }
+  
+  // CLASS C — IMPLIED JUDGEMENT
+  const classCPatterns = [
+    /\b(your current|what you have|your setup)\b.*\b(isn't|is not|won't|will not|can't|cannot)\b.*\b(enough|sustainable|scale|work|cope)\b/i,
+    /\b(proper|professional|real|serious)\b.*\b(business|setup|system|structure)\b/i,
+    /\b(most (successful|growing) trades?)\b/i,
+    /\b(eventually|at some point|when you grow)\b.*\b(you('ll| will) need)\b/i,
+    /\b(tradieconnect|the right way|the proper way)\b/i,
+  ];
+  if (classCPatterns.some(p => p.test(content))) {
+    return { isViolation: true, violationClass: "C", reason: "Implied judgement about current setup" };
+  }
+  
+  // CLASS D — COMPRESSED DIAGNOSIS
+  const classDPatterns = [
+    /\b(quick win|quick fix|easy win|simple fix)\b/i,
+    /\b(this won't take long|just quickly|briefly)\b/i,
+    /\b(let me just|i'll just|we can just)\b.*\b(give you|tell you|suggest)\b/i,
+    /\b(based on what you('ve| have) said|from what i('ve| have) heard)\b.*\b(you need|you should|i('d| would) suggest)\b/i,
+  ];
+  if (classDPatterns.some(p => p.test(content))) {
+    return { isViolation: true, violationClass: "D", reason: "Compressed diagnosis without full context" };
+  }
+  
+  // CLASS E — UNINVITED TRADIECONNECT EXPOSURE
+  if (lowerContent.includes("tradieconnect") || lowerContent.includes("tradeconnect")) {
+    return { isViolation: true, violationClass: "E", reason: "TradieConnect mentioned before MKT met" };
+  }
+  
+  // CLASS F — SOVEREIGNTY BREACH
+  const classFPatterns = [
+    /\b(you (really )?should|you need to|it's time to|don't wait)\b/i,
+    /\b(before it's too late|while you still can|sooner rather than later)\b/i,
+    /\b(commit|commitment|take the leap|make the move)\b/i,
+    /\b(staying where you are|doing nothing|if you don't)\b.*\b(will|won't|means)\b/i,
+  ];
+  if (classFPatterns.some(p => p.test(content))) {
+    return { isViolation: true, violationClass: "F", reason: "Sovereignty breach - urgency/pressure language" };
+  }
+  
+  return { isViolation: false, violationClass: "", reason: "" };
+}
+
 function detectDiscoveryContext(messages: Array<{ role: string; content: string }>): DiscoveryContext {
   const userMessages = messages
     .filter(m => m.role === "user")
@@ -2540,6 +2621,16 @@ ${!stateData.discovery.discovery_complete || !stateData.userAskedAboutOptions ?
       if (!commercialGateOk && containsCommercialPivot(content)) {
         console.log(`[COMMERCIAL_QUESTION_BLOCKED_POST] discovery=${stateData.discovery.discovery_complete} askedOptions=${stateData.userAskedAboutOptions} conversationId=${conversationId}`);
         content = RESPONSES.COMMERCIAL_BLOCK;
+      }
+      
+      // MKT v1.1 VIOLATION DETECTION (Post-LLM failsafe)
+      // Detect 6 violation classes when MKT is not met
+      if (!mktStatus.mktMet) {
+        const mktViolation = detectMKTViolation(content, mktStatus);
+        if (mktViolation.isViolation) {
+          console.log(`[MKT_VIOLATION] class=${mktViolation.violationClass} reason="${mktViolation.reason}" conversationId=${conversationId}`);
+          content = MKT_VIOLATION_REDIRECT;
+        }
       }
       
       // Apply NO SILENCE RULE safety net (except for EXIT state, overview generation, readiness lock, or chosen lane)

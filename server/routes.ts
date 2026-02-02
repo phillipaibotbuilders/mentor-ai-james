@@ -675,6 +675,107 @@ interface DiscoveryContext {
   pressurePointEstablished: boolean;
 }
 
+// MKT v1.1 — MINIMUM KNOWLEDGE THRESHOLD (TRADES)
+// Constitutional gate: If James does not know where decisions currently live,
+// he is not permitted to comment on systems, structure, hiring, spend, or TradieConnect.
+interface MKTStatus {
+  backOfficeKnown: boolean;      // How enquiries arrive, jobs recorded, follow-ups occur
+  shopWindowKnown: boolean;      // Website/ads/social/referrals, enquiry sources
+  decisionPressureKnown: boolean; // One real, live decision surfaced
+  integrationTested: boolean;    // Whether info is scattered, decisions re-made
+  mktMet: boolean;               // All domains satisfied
+}
+
+function detectMKTStatus(messages: Array<{ role: string; content: string }>): MKTStatus {
+  const userMessages = messages
+    .filter(m => m.role === "user")
+    .map(m => m.content.toLowerCase())
+    .join(" ");
+  
+  // 1. BACK OFFICE REALITY — How enquiries arrive, jobs recorded, follow-ups occur
+  const backOfficePatterns = [
+    /\b(enquir(y|ies)|lead(s)?|call(s)?|message(s)?|email(s)?|phone)\b.*\b(come|get|receive|arrive|through)\b/i,
+    /\b(book|record|track|log|write|note)\b.*\b(job(s)?|work|appointment)\b/i,
+    /\b(diary|calendar|spreadsheet|notebook|whiteboard|phone|memory|head)\b/i,
+    /\b(follow.?up|chase|remind|check back)\b/i,
+    /\b(facebook|google|yell|checkatrade|mybuilder|rated people|trustatrader)\b/i,
+    /\b(word of mouth|referral(s)?|recommendation(s)?)\b/i,
+  ];
+  const backOfficeKnown = backOfficePatterns.filter(p => p.test(userMessages)).length >= 2;
+  
+  // 2. SHOP WINDOW — Website, ads, social, referrals, enquiry sources
+  const shopWindowPatterns = [
+    /\b(website|site|web page|online|internet)\b/i,
+    /\b(facebook|instagram|tiktok|linkedin|social media|ads?|advertising|google ads?|seo)\b/i,
+    /\b(referral(s)?|word of mouth|recommendation(s)?|repeat customer(s)?)\b/i,
+    /\b(checkatrade|mybuilder|rated people|trustatrader|bark|yell)\b/i,
+    /\b(van sign|van livery|business card|flyer|leaflet)\b/i,
+    /\b(good enquir|bad enquir|time.?waster|tyre.?kicker|serious|genuine)\b/i,
+  ];
+  const shopWindowKnown = shopWindowPatterns.filter(p => p.test(userMessages)).length >= 2;
+  
+  // 3. DECISION PRESSURE — One real, live decision surfaced
+  const decisionPressurePatterns = [
+    /\b(hire|hiring|employ|take on|get help|need someone|another pair of hands)\b/i,
+    /\b(spend|invest|buy|pay for|cost of|budget for)\b.*\b(website|van|tool|equipment|marketing|ads?)\b/i,
+    /\b(overwhelm|can't cope|too much|burn.?out|exhausted|struggling)\b/i,
+    /\b(thinking about|considering|should i|do i|whether to|decision|choice)\b/i,
+    /\b(regret|mistake|wrong|should have|wish i had|if only)\b.*\b(pric|charg|quot|job|customer)\b/i,
+  ];
+  const decisionPressureKnown = decisionPressurePatterns.some(p => p.test(userMessages));
+  
+  // 4. INTEGRATION STATUS — Whether info scattered, decisions re-made
+  const integrationPatterns = [
+    /\b(all over the place|everywhere|scattered|chaos|mess|disorganised)\b/i,
+    /\b(keep forgetting|forgot|missed|lost track|double.?book|clash)\b/i,
+    /\b(wife|partner|husband)\b.*\b(help|does|handles|reminds)\b/i,
+    /\b(in my head|memory|remember everything|trying to remember)\b/i,
+    /\b(no system|don't have a system|need a system|need something)\b/i,
+    /\b(paper|notepad|notebook|sticky note|whiteboard|spreadsheet|excel)\b/i,
+  ];
+  const integrationTested = integrationPatterns.some(p => p.test(userMessages));
+  
+  // MKT MET requires all 4 domains
+  const mktMet = backOfficeKnown && shopWindowKnown && decisionPressureKnown && integrationTested;
+  
+  return {
+    backOfficeKnown,
+    shopWindowKnown,
+    decisionPressureKnown,
+    integrationTested,
+    mktMet,
+  };
+}
+
+function buildMKTInstruction(mkt: MKTStatus): string {
+  const statusFlag = mkt.mktMet 
+    ? "MKT MET" 
+    : mkt.decisionPressureKnown 
+      ? "MKT DEFERRED" 
+      : "MKT NOT MET";
+  
+  return `
+
+MKT v1.1 — MINIMUM KNOWLEDGE THRESHOLD (MANDATORY):
+Before discussing systems, structure, hiring, spend, or TradieConnect, you MUST know where decisions currently live.
+
+Required knowledge domains:
+• Back office reality: ${mkt.backOfficeKnown ? "KNOWN" : "UNKNOWN"} (how enquiries arrive, jobs recorded, follow-ups occur)
+• Shop window: ${mkt.shopWindowKnown ? "KNOWN" : "UNKNOWN"} (website/ads/referrals, enquiry sources)
+• Decision pressure: ${mkt.decisionPressureKnown ? "KNOWN" : "UNKNOWN"} (one real, live decision)
+• Integration status: ${mkt.integrationTested ? "TESTED" : "UNTESTED"} (whether info scattered, decisions re-made)
+
+STATUS: ${statusFlag}
+${!mkt.mktMet ? `
+GATE CLOSED: You may NOT comment on systems, structure, hiring, spend, or TradieConnect.
+Continue with questions only. Do not assume hiring is needed, tools are missing, growth is desired, or structure is beneficial.
+
+INTEGRATION AXIOM: Before adding people, spend, tools, or complexity, you must test whether existing elements are integrated.
+This is an order-of-operations rule, not advice. Violation = sovereignty breach.` : 
+`GATE OPEN: You may now offer thinking support on systems/structure if naturally relevant.
+Remember: TradieConnect must never be positioned as required, inevitable, or recommended.`}`;
+}
+
 function detectDiscoveryContext(messages: Array<{ role: string; content: string }>): DiscoveryContext {
   const userMessages = messages
     .filter(m => m.role === "user")
@@ -2357,7 +2458,14 @@ ${!stateData.discovery.discovery_complete || !stateData.userAskedAboutOptions ?
       // Log TradieConnect eligibility status
       console.log(`[TRADIECONNECT_ELIGIBILITY] discoveryComplete=${tradieConnectEligibility.discoveryComplete} systemNeedsNamed=${tradieConnectEligibility.systemNeedsNamed} alternativesDescribed=${tradieConnectEligibility.alternativesDescribed} eligible=${tradieConnectEligibility.eligible}`);
       
-      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}${discoveryFirstInstruction}${tradieConnectInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
+      // MKT v1.1 — Minimum Knowledge Threshold enforcement
+      const mktStatus = detectMKTStatus(messages);
+      const mktInstruction = buildMKTInstruction(mktStatus);
+      
+      // Log MKT status
+      console.log(`[MKT_STATUS] backOffice=${mktStatus.backOfficeKnown} shopWindow=${mktStatus.shopWindowKnown} decisionPressure=${mktStatus.decisionPressureKnown} integration=${mktStatus.integrationTested} mktMet=${mktStatus.mktMet}`);
+      
+      const systemPrompt = `${JAMES_DOCTRINE}${openingOverride}${upgradeGateInstruction}${discoveryFirstInstruction}${mktInstruction}${tradieConnectInstruction}\n\n---\nCURRENT STATE INSTRUCTION:\n${stateInstruction}`;
 
       const allMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: "system", content: systemPrompt },

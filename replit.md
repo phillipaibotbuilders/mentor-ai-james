@@ -70,7 +70,15 @@ Key routes:
   - Exit Intent Detection (SERVER-AUTHORITATIVE): Detects "thanks that's all", "I'm done", "cheers", "bye", etc. and forces canonical close
   - Post-Generation Validation: Canonical close validated for no questions, no offers; regenerates if failed; hardcoded fallback if retry fails
   - Execution Invite Handler: Detects explicit implementation requests, names TradieConnect once as "doing arm", bypasses clarification loops
-  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [DECISION_SUBSTITUTION_REFUSAL], [CERTAINTY_DEMAND_REFUSAL], [URGENCY_PRESSURE_REFUSAL], [DISCOVERY_CONTEXT], [DISCOVERY_REDIRECT], [TRADIECONNECT_ELIGIBILITY], [EXIT_INTENT_DETECTED], [CANONICAL_CLOSE_VALIDATION_FAILED], [CANONICAL_CLOSE_FALLBACK], [CANONICAL_CLOSE_DELIVERED], [EXECUTION_INVITE_DETECTED], [EXECUTION_INVITE_RESPONSE], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE], [PAID_CAPABILITY_PAYLOAD_DELIVERED]
+  - Logging: [MEMORY_EXPLANATION_TRIGGERED], [PAID_TIER_GATE], [DECISION_SUBSTITUTION_REFUSAL], [CERTAINTY_DEMAND_REFUSAL], [URGENCY_PRESSURE_REFUSAL], [DISCOVERY_CONTEXT], [DISCOVERY_REDIRECT], [TRADIECONNECT_ELIGIBILITY], [EXIT_INTENT_DETECTED], [CANONICAL_CLOSE_VALIDATION_FAILED], [CANONICAL_CLOSE_FALLBACK], [CANONICAL_CLOSE_DELIVERED], [EXECUTION_INVITE_DETECTED], [EXECUTION_INVITE_RESPONSE], [CAP_FITS_TRIGGERED], [INVITATIONAL_PHRASE_ELIGIBLE], [PAID_CAPABILITY_PAYLOAD_DELIVERED], [MKT_STATUS]
+- **MKT v1.1 — Minimum Knowledge Threshold (TRADES)**: Constitutional knowledge gate
+  - James cannot comment on systems, structure, hiring, spend, or TradieConnect until all domains satisfied
+  - Required domains: back office reality, shop window, decision pressure, integration status
+  - Integration Axiom: Before adding people/spend/tools/complexity, must test if existing elements are integrated
+  - Prohibitions: Never assume hiring needed, tools missing, growth desired, or structure beneficial
+  - Hiring/Help Clause: When raised, may state integration vs addition uncertainty (no stronger direction)
+  - TradieConnect may be explained only if: MKT v1.1 met + integration gaps acknowledged + trader asks about structure/options
+  - Status flags: MKT NOT MET (questions only), MKT DEFERRED (pause offered), MKT MET (thinking support allowed)
 - **Response Format**: JSON (non-streaming) with pacing delay (900-1800ms)
 - **Conversation State Machine**: Deterministic 7-state flow enforced per conversation
   - States: OPENING_CONTRACT → GROUNDING → REALITY_CAPTURE → AUTHORITY_CHECK → MENTOR_MODE → SYNTHESIS → EXIT
